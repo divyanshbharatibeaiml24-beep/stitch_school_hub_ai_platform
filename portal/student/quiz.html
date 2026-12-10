@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="../../assets/loader.css">
+  <script src="../../assets/loader.js"></script>
+  <title>Shree Sharada – Chapter Quiz</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/theme.js"></script>
+  <script>tailwind.config = window.SH_TAILWIND_CONFIG;</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Ubuntu:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/portal.css">
+  <style>
+    .material-symbols-outlined { display:inline-block;width:1em;height:1em;line-height:1!important;box-sizing:content-box;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle; }
+  </style>
+</head>
+
+<body class="sh-body text-on-surface font-body antialiased">
+  <div id="sh-splash" class="min-h-screen flex items-center justify-center px-6">
+    <div class="w-full max-w-sm flex flex-col gap-3">
+      <div class="sh-skeleton" style="height:56px"></div>
+      <div class="sh-skeleton" style="height:96px"></div>
+      <div class="sh-skeleton" style="height:140px"></div>
+      <div class="sh-skeleton" style="height:220px"></div>
+    </div>
+  </div>
+  <div id="app"></div>
+
+  <script src="../assets/api.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    (async function () {
+      const splash = document.getElementById('sh-splash');
+      const session = await SH.requireRole('student');
+      if (!session) return;
+      splash.remove();
+
+      const NAV = [
+        { key: 'home', label: 'Home', icon: 'home', href: './dashboard.html' },
+        { key: 'work', label: 'Work', icon: 'assignment', href: './assignments.html' },
+        { key: 'study', label: 'Study', icon: 'menu_book', href: './materials.html' },
+        { key: 'ai', label: 'Maya', icon: 'auto_awesome', href: './ai.html' },
+        { key: 'profile', label: 'Profile', icon: 'person', href: '/portal/profile.html' },
+      ];
+
+      const main = SH.mountShell({
+        container: document.getElementById('app'),
+        session,
+        nav: NAV,
+        active: 'study',
+        greet: 'Chapter quiz',
+        sub: `${session.profile.class} ${session.profile.section} · ${session.profile.department}`,
+      });
+
+      main.innerHTML = SH.skeleton(5, 48);
+      const quizId = Number(new URLSearchParams(window.location.search).get('id'));
+
+      if (!quizId) {
+        main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('error', 'No quiz was selected.')}</div>`;
+        return;
+      }
+
+      let quiz = null;
+      let questions = [];
+      let index = 0;
+      let answers = {};
+      let submitting = false;
+
+      function scoreCard(attempt, review) {
+        const tone = attempt.percentage >= 80 ? 'text-success' : attempt.percentage >= 50 ? 'text-warning' : 'text-error';
+        return `<section class="sh-card p-gutter-lg flex flex-col items-center gap-2 sh-enter">
+          <span class="font-label text-label-md text-outline">Your score</span>
+          <span class="font-headline text-headline-lg text-on-surface tabular-nums">${attempt.score}/${attempt.max_score || quiz.total_questions}</span>
+          <span class="font-title text-title-lg ${tone}">${attempt.percentage}%</span>
+          <div class="sh-progress w-full mt-2"><span style="width:${Math.min(100, attempt.percentage)}%"></span></div>
+          <div class="grid grid-cols-3 gap-2 w-full mt-3 text-center">
+            <div><p class="font-headline text-title-lg text-success tabular-nums">${attempt.correct_count}</p><p class="font-label text-label-sm text-outline">Correct</p></div>
+            <div><p class="font-headline text-title-lg text-error tabular-nums">${attempt.incorrect_count}</p><p class="font-label text-label-sm text-outline">Incorrect</p></div>
+            <div><p class="font-headline text-title-lg text-warning tabular-nums">${attempt.unanswered_count}</p><p class="font-label text-label-sm text-outline">Skipped</p></div>
+          </div>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <a href="./results.html?id=${quiz.id}" class="sh-btn sh-btn--primary sh-btn--sm">
+              <span class="material-symbols-outlined" aria-hidden="true">leaderboard</span> View results page
+            </a>
+            <a href="./quizzes.html" class="sh-btn sh-btn--ghost sh-btn--sm">
+              <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span> All quizzes
+            </a>
+          </div>
+        </section>
+        <section class="sh-card p-gutter-lg flex flex-col gap-3">
+          ${SH.sectionTitle('Answer review')}
+          ${review.map((q) => `
+            <div class="flex flex-col gap-2 pb-3 border-b border-glass-white/10 last:border-0">
+              <div class="flex items-start gap-2">
+                <span class="material-symbols-outlined ${q.is_correct ? 'text-success' : 'text-error'} mt-0.5" aria-hidden="true">${q.is_correct ? 'check_circle' : 'cancel'}</span>
+                <p class="font-body text-body-md text-on-surface">${q.position}. ${SH.esc(q.question)}</p>
+              </div>
+              <div class="flex flex-col gap-1.5 pl-7">
+                ${q.options.map((o) => {
+                  const isCorrect = o.key === q.correct;
+                  const isSelected = o.key === q.selected;
+                  const cls = isCorrect ? 'sh-option sh-option--correct' : isSelected ? 'sh-option sh-option--wrong' : 'sh-option';
+                  return `<div class="${cls}"><span class="sh-option__key">${o.key}</span><span>${SH.esc(o.text)}${isCorrect ? ' · correct' : isSelected ? ' · your answer' : ''}</span></div>`;
+                }).join('')}
+              </div>
+              ${q.explanation ? `<p class="font-label text-label-md text-on-surface-variant pl-7">${SH.esc(q.explanation)}</p>` : ''}
+            </div>`).join('')}
+        </section>`;
+      }
+
+      function renderResult(payload) {
+        const attempt = payload.attempt;
+        const review = payload.review || [];
+        main.innerHTML = scoreCard(attempt, review);
+      }
+
+      function renderQuestion() {
+        const q = questions[index];
+        const answered = Object.values(answers).filter((v) => v).length;
+        main.innerHTML = `
+          <section class="sh-card sh-card--tight p-gutter-lg flex flex-col gap-1 sh-enter">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-label text-label-md text-on-surface-variant">${SH.esc(quiz.subject)}${quiz.chapter_name ? ` · ${SH.esc(quiz.chapter_name)}` : ''}</span>
+              <span class="sh-chip sh-chip--muted">${quiz.total_questions} questions</span>
+            </div>
+            <h1 class="font-title text-title-lg text-on-surface">${SH.esc(quiz.title)}</h1>
+            <p class="font-label text-label-sm text-outline">${SH.esc(quiz.teacher_name || 'Faculty')} · ${quiz.max_score} marks · answer all questions to submit</p>
+          </section>
+
+          <section class="sh-card p-gutter-lg flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-md text-on-surface-variant">Question ${index + 1} of ${questions.length}</span>
+              <span class="font-label text-label-sm text-outline">${answered} answered</span>
+            </div>
+            <div class="sh-qdots">${questions.map((item, i) => `<span class="sh-qdot" data-answered="${Boolean(answers[item.id])}" data-dot="${i}"></span>`).join('')}</div>
+            <div class="sh-divider"></div>
+            <p class="font-body text-body-lg text-on-surface leading-7">${index + 1}. ${SH.esc(q.question)}</p>
+            <div class="flex flex-col gap-2">
+              ${q.options.map((o) => `<button type="button" class="sh-option" data-answer="${o.key}" aria-pressed="${answers[q.id] === o.key}">
+                <span class="sh-option__key">${o.key}</span><span>${SH.esc(o.text)}</span>
+              </button>`).join('')}
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-2">
+              <button type="button" class="sh-btn sh-btn--ghost sh-btn--sm" id="prev" ${index === 0 ? 'disabled' : ''}>
+                <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span> Previous
+              </button>
+              ${index < questions.length - 1
+                ? `<button type="button" class="sh-btn sh-btn--primary sh-btn--sm" id="next">Next <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>`
+                : `<button type="button" class="sh-btn sh-btn--success sh-btn--sm" id="finish">Submit quiz</button>`}
+            </div>
+          </section>
+
+          ${index === questions.length - 1 ? `<button type="button" class="sh-btn sh-btn--ghost sh-btn--block" id="finish-anyway">Submit now (${questions.length - answered} unanswered)</button>` : ''}
+        `;
+
+        main.querySelectorAll('[data-answer]').forEach((button) => {
+          button.addEventListener('click', () => {
+            answers[q.id] = button.dataset.answer;
+            main.querySelectorAll('[data-answer]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.answer === answers[q.id])));
+            const dot = main.querySelector(`[data-dot="${index}"]`);
+            if (dot) dot.dataset.answered = 'true';
+          });
+        });
+        const prev = main.querySelector('#prev');
+        if (prev) prev.addEventListener('click', () => { index = Math.max(0, index - 1); renderQuestion(); });
+        const next = main.querySelector('#next');
+        if (next) next.addEventListener('click', () => { index = Math.min(questions.length - 1, index + 1); renderQuestion(); });
+        const finish = main.querySelector('#finish') || main.querySelector('#finish-anyway');
+        if (finish) finish.addEventListener('click', submit);
+      }
+
+      async function submit() {
+        if (submitting) return;
+        const answered = Object.values(answers).filter((v) => v).length;
+        const ok = await SH.confirm({
+          title: 'Submit quiz?',
+          message: answered === questions.length
+            ? 'You have answered all 10 questions. You cannot change your answers after submitting.'
+            : `${questions.length - answered} question${questions.length - answered === 1 ? ' is' : 's are'} unanswered and will be marked incorrect. Submit anyway?`,
+          confirmLabel: 'Submit quiz',
+        });
+        if (!ok) return;
+        submitting = true;
+        try {
+          const payload = await SH.post(`/api/quizzes/${quizId}/attempts`, { answers });
+          renderResult(payload);
+          SH.toast('Quiz submitted — your score is ready.', 'success');
+        } catch (error) {
+          SH.toast(error.message, 'error');
+          submitting = false;
+        }
+      }
+
+      try {
+        const payload = await SH.get(`/api/quizzes/${quizId}`);
+        quiz = payload.quiz;
+        document.title = `Shree Sharada – ${quiz.title}`;
+        if (payload.attempt) {
+          renderResult({ attempt: { ...payload.attempt, max_score: quiz.total_questions }, review: payload.review });
+        } else {
+          questions = payload.questions || [];
+          if (!questions.length) {
+            main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('quiz', 'This quiz has no questions yet.')}</div>`;
+            return;
+          }
+          renderQuestion();
+        }
+      } catch (error) {
+        main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('error', error.message)}</div>`;
+      }
+    })();
+  </script>
+</body>
+
+</html>

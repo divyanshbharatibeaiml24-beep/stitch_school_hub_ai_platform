@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="../assets/loader.css">
+  <script src="../assets/loader.js"></script>
+  <title>Shree Sharada – My Profile</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="./assets/theme.js"></script>
+  <script>tailwind.config = window.SH_TAILWIND_CONFIG;</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Ubuntu:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/portal.css">
+  <style>
+    .material-symbols-outlined { display:inline-block;width:1em;height:1em;line-height:1!important;box-sizing:content-box;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle; }
+  </style>
+</head>
+<body class="sh-body text-on-surface font-body antialiased">
+  <div id="app"></div>
+
+  <script src="./assets/api.js"></script>
+  <script src="./assets/shell.js"></script>
+  <script>
+    (async function () {
+      const session = await SH.requireRole();
+      if (!session) return;
+      const role = session.role;
+      const profile = session.profile;
+
+      const NAV = {
+        student: [
+          { key: 'home', label: 'Home', icon: 'home', href: '/portal/student/dashboard.html' },
+          { key: 'news', label: 'News', icon: 'campaign', href: '/portal/announcements.html' },
+          { key: 'profile', label: 'Profile', icon: 'person', href: './profile.html' },
+        ],
+        teacher: [
+          { key: 'home', label: 'Home', icon: 'home', href: '/portal/teacher/dashboard.html' },
+          { key: 'news', label: 'News', icon: 'campaign', href: '/portal/announcements.html' },
+          { key: 'profile', label: 'Profile', icon: 'person', href: './profile.html' },
+        ],
+        admin: [
+          { key: 'home', label: 'Console', icon: 'dashboard', href: '/portal/admin/dashboard.html' },
+          { key: 'news', label: 'News', icon: 'campaign', href: '/portal/announcements.html' },
+          { key: 'profile', label: 'Profile', icon: 'person', href: './profile.html' },
+        ],
+      };
+
+      const subtitle = role === 'student'
+        ? `${profile.class} ${profile.section} · ${profile.department}`
+        : role === 'teacher'
+          ? `Faculty · ${profile.department || 'Staff'}`
+          : `Admin · ${profile.admin_id}`;
+
+      const main = SH.mountShell({
+        container: document.getElementById('app'),
+        session,
+        nav: NAV[role],
+        active: 'profile',
+        greet: 'My profile',
+        sub: subtitle,
+      });
+
+      const rows = [];
+      const row = (label, value) => `<div class="flex items-start justify-between gap-3 py-2">
+        <span class="font-label text-label-sm text-outline">${SH.esc(label)}</span>
+        <span class="font-body text-body-md text-on-surface text-right break-words">${SH.esc(value == null || value === '' ? '—' : value)}</span>
+      </div>`;
+
+      if (role === 'student') {
+        rows.push(row('Full name', profile.name), row('Registration number', profile.registration_no),
+          row('Admission number', profile.admission_no), row('Class & section', `${profile.class} ${profile.section}`),
+          row('Department', profile.department), row('Email', profile.email), row('Mobile', profile.mobile),
+          row('Guardian', `${profile.parent_name || '—'} (${profile.parent_relationship || '—'})`),
+          row('Account status', profile.account_status));
+      } else if (role === 'teacher') {
+        rows.push(row('Full name', profile.name), row('Teacher ID', profile.teacher_id),
+          row('Department', profile.department), row('Email', profile.email), row('Mobile', profile.mobile),
+          row('Assigned classes', profile.classes.join(', ')), row('Assigned subjects', profile.subjects.join(', ')),
+          row('Account status', profile.account_status));
+      } else {
+        rows.push(row('Administrator', profile.name), row('Admin ID', profile.admin_id),
+          row('Email', profile.email), row('Permissions', profile.permissions),
+          row('Created', SH.fmtDate(profile.created_at)));
+      }
+
+      const editable = {
+        student: [['email', 'Email', 'email']],
+        teacher: [['mobile', 'Mobile', 'tel'], ['department', 'Department', 'text']],
+        admin: [],
+      }[role];
+
+      main.innerHTML = `
+        ${SH.sectionTitle('My profile')}
+        <section class="sh-card p-gutter-lg flex flex-col gap-gutter-sm sh-enter">
+          <div class="flex items-center gap-gutter-md">
+            ${SH.avatar(profile.name || role, 56)}
+            <div class="min-w-0">
+              <h2 class="font-title text-title-lg text-on-surface truncate">${SH.esc(profile.name || 'Account')}</h2>
+              <p class="font-label text-label-sm text-on-surface-variant">${SH.esc(subtitle)}</p>
+            </div>
+          </div>
+          <div class="sh-divider"></div>
+          ${rows.join('')}
+        </section>
+
+        ${editable.length ? `<section class="sh-card p-gutter-lg flex flex-col gap-gutter-md">
+          ${SH.sectionTitle('Edit permitted details')}
+          <p class="font-label text-label-sm text-outline">Only these fields can be changed from your profile. Contact administration for any other correction.</p>
+          ${editable.map(([key, label, type]) => `
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface-variant">${label}</span>
+              <input class="sh-input" data-field="${key}" type="${type}" value="${SH.esc(profile[key] || '')}">
+            </label>`).join('')}
+          <button type="button" class="sh-btn sh-btn--primary sh-btn--block" id="save-profile">
+            <span class="material-symbols-outlined">save</span> Save changes
+          </button>
+        </section>` : ''}
+
+        ${`<section class="sh-card p-gutter-lg flex flex-col gap-gutter-md">
+          ${SH.sectionTitle('Change password')}
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface-variant">Current password</span>
+            <input class="sh-input" id="current-pw" type="password" autocomplete="current-password">
+          </label>
+          <div class="grid grid-cols-1 gap-gutter-md">
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface-variant">New password</span>
+              <input class="sh-input" id="new-pw" type="password" autocomplete="new-password">
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-on-surface-variant">Confirm new password</span>
+              <input class="sh-input" id="confirm-pw" type="password" autocomplete="new-password">
+            </label>
+          </div>
+          <button type="button" class="sh-btn sh-btn--ghost sh-btn--block" id="change-pw">
+            <span class="material-symbols-outlined">password</span> Update password
+          </button>
+        </section>`}
+
+        <div class="sh-card sh-card--tight p-gutter-md flex items-center justify-between gap-2">
+          <div>
+            <p class="font-title text-title-md text-on-surface">Sign out</p>
+            <p class="font-label text-label-sm text-outline">Ends the session on this device.</p>
+          </div>
+          <button type="button" class="sh-btn sh-btn--danger sh-btn--sm" id="logout">
+            <span class="material-symbols-outlined">logout</span> Sign out
+          </button>
+        </div>`;
+
+      if (role === 'student') {
+        const note = document.createElement('p');
+        note.className = 'font-label text-label-sm text-outline';
+        if (profile.email_can_change === false || profile.email_changed_at) {
+          note.textContent = 'Your email address has already been changed once. Please contact the administrator for any further changes.';
+          note.classList.add('text-error');
+          const emailInput = main.querySelector('[data-field="email"]');
+          const saveBtn = document.getElementById('save-profile');
+          if (emailInput) emailInput.disabled = true;
+          if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Email already changed'; }
+        } else {
+          note.textContent = 'You can change your email address only once. Mobile number and all other details are read-only here.';
+        }
+        const host = main.querySelector('[data-field="email"]');
+        if (host && host.parentElement && host.parentElement.parentElement) host.parentElement.parentElement.insertBefore(note, host.parentElement);
+      }
+      const saveButton = document.getElementById('save-profile');
+      if (saveButton) {
+        saveButton.addEventListener('click', async () => {
+          const payload = {};
+          main.querySelectorAll('[data-field]').forEach((input) => { payload[input.dataset.field] = input.value.trim(); });
+          saveButton.disabled = true;
+          try {
+            await SH.patch('/api/me', payload);
+            SH.toast('Profile updated.', 'success');
+            setTimeout(() => window.location.reload(), 700);
+          } catch (error) {
+            SH.toast(error.message, 'error');
+            saveButton.disabled = false;
+          }
+        });
+      }
+
+      const changePw = document.getElementById('change-pw');
+      if (changePw) {
+        changePw.addEventListener('click', async () => {
+          const current = document.getElementById('current-pw').value;
+          const next = document.getElementById('new-pw').value;
+          const confirm = document.getElementById('confirm-pw').value;
+          if (next !== confirm) return SH.toast('New passwords do not match.', 'error');
+          changePw.disabled = true;
+          try {
+            await SH.post('/api/me/password', { current_password: current, new_password: next });
+            SH.toast('Password updated.', 'success');
+            document.getElementById('current-pw').value = '';
+            document.getElementById('new-pw').value = '';
+            document.getElementById('confirm-pw').value = '';
+          } catch (error) {
+            SH.toast(error.message, 'error');
+          } finally {
+            changePw.disabled = false;
+          }
+        });
+      }
+
+      document.getElementById('logout').addEventListener('click', async () => {
+        if (await SH.confirm({ title: 'Sign out?', message: 'Your session will be invalidated on the server.', confirmLabel: 'Sign out', danger: true })) {
+          SH.logout();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

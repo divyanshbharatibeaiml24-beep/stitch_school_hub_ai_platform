@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="../assets/loader.css">
+  <script src="../assets/loader.js"></script>
+  <title>Shree Sharada – Announcements</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="./assets/theme.js"></script>
+  <script>tailwind.config = window.SH_TAILWIND_CONFIG;</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Ubuntu:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/portal.css">
+  <style>
+    .material-symbols-outlined { display:inline-block;width:1em;height:1em;line-height:1!important;box-sizing:content-box;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle; }
+  </style>
+</head>
+<body class="sh-body text-on-surface font-body antialiased">
+  <div id="app"></div>
+
+  <script src="./assets/api.js"></script>
+  <script src="./assets/shell.js"></script>
+  <script>
+    (async function () {
+      const session = await SH.requireRole();
+      if (!session) return;
+      const role = session.role;
+
+      const HOME = {
+        student: '/portal/student/dashboard.html',
+        teacher: '/portal/teacher/dashboard.html',
+        admin: '/portal/admin/dashboard.html',
+      }[role] || '/portal/student/dashboard.html';
+
+      const NAV = [
+        { key: 'home', label: role === 'admin' ? 'Console' : 'Home', icon: role === 'admin' ? 'dashboard' : 'home', href: HOME },
+        { key: 'news', label: 'News', icon: 'campaign', href: './announcements.html' },
+        { key: 'profile', label: 'Profile', icon: 'person', href: './profile.html' },
+      ];
+
+      const main = SH.mountShell({
+        container: document.getElementById('app'),
+        session,
+        nav: NAV,
+        active: 'news',
+        greet: 'Announcements',
+        sub: role === 'student' ? `${session.profile.class} ${session.profile.section}` : undefined,
+      });
+
+      main.innerHTML = SH.skeleton(6, 40);
+
+      let items = [];
+      let filter = 'all';
+
+      function paint() {
+        const list = filter === 'all' ? items : filter === 'unread' ? items.filter((a) => !a.read) : items.filter((a) => a.priority === filter);
+        document.getElementById('ann-list').innerHTML = list.length
+          ? list.map((a) => SH.announcementCard(a, { onRead: true })).join('')
+          : SH.empty('campaign', filter === 'unread' ? 'You are all caught up.' : 'No announcements in this filter.');
+        bindRead();
+        document.getElementById('ann-count').textContent = `${items.filter((a) => !a.read).length} unread`;
+      }
+
+      function bindRead() {
+        document.querySelectorAll('[data-mark-read]').forEach((button) => {
+          button.addEventListener('click', async () => {
+            try {
+              await SH.post(`/api/announcements/${button.dataset.markRead}/read`, {});
+              items = items.map((a) => (a.id === Number(button.dataset.markRead) ? { ...a, read: true } : a));
+              paint();
+            } catch (error) {
+              SH.toast(error.message, 'error');
+            }
+          });
+        });
+      }
+
+      try {
+        const result = await SH.get('/api/announcements');
+        items = result.announcements;
+
+        main.innerHTML = `
+          <div class="flex items-center justify-between">
+            <p class="font-label text-label-sm text-outline" id="ann-count">${result.unread} unread</p>
+            <button type="button" class="sh-btn sh-btn--sm sh-btn--ghost" id="mark-all">
+              <span class="material-symbols-outlined text-sm">done_all</span> Mark all read
+            </button>
+          </div>
+          <div class="sh-scroll-x" role="tablist" aria-label="Filter announcements">
+            ${[['all', 'All'], ['unread', 'Unread'], ['urgent', 'Urgent'], ['important', 'Important']].map(([key, label]) => `
+              <button type="button" class="sh-tab shrink-0" data-filter="${key}" aria-selected="${key === 'all'}">${label}</button>`).join('')}
+          </div>
+          <div id="ann-list" class="flex flex-col gap-gutter-sm"></div>`;
+
+        paint();
+
+        document.querySelectorAll('[data-filter]').forEach((button) => {
+          button.addEventListener('click', () => {
+            filter = button.dataset.filter;
+            document.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-selected', String(b === button)));
+            paint();
+          });
+        });
+
+        document.getElementById('mark-all').addEventListener('click', async () => {
+          const unread = items.filter((a) => !a.read);
+          if (!unread.length) return SH.toast('Everything is already read.', 'info');
+          try {
+            await Promise.all(unread.map((a) => SH.post(`/api/announcements/${a.id}/read`, {})));
+            items = items.map((a) => ({ ...a, read: true }));
+            paint();
+            SH.toast('All announcements marked as read.', 'success');
+          } catch (error) {
+            SH.toast(error.message, 'error');
+          }
+        });
+      } catch (error) {
+        main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('error', error.message)}</div>`;
+      }
+    })();
+  </script>
+</body>
+</html>

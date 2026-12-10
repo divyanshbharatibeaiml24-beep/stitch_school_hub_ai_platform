@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="../../assets/loader.css">
+  <script src="../../assets/loader.js"></script>
+  <title>Shree Sharada – Faculty Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/theme.js"></script>
+  <script>tailwind.config = window.SH_TAILWIND_CONFIG;</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Ubuntu:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/portal.css">
+  <style>
+    .material-symbols-outlined { display:inline-block;width:1em;height:1em;line-height:1!important;box-sizing:content-box;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle; }
+  </style>
+</head>
+
+<body class="sh-body text-on-surface font-body antialiased">
+  <div id="sh-splash" class="min-h-screen flex items-center justify-center px-6">
+    <div class="w-full max-w-sm flex flex-col gap-3">
+      <div class="sh-skeleton" style="height:56px"></div>
+      <div class="sh-skeleton" style="height:96px"></div>
+      <div class="sh-skeleton" style="height:140px"></div>
+      <div class="sh-skeleton" style="height:220px"></div>
+    </div>
+  </div>
+  <div id="app"></div>
+
+  <script src="../assets/api.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    (async function () {
+      const splash = document.getElementById('sh-splash');
+      const session = await SH.requireRole('teacher');
+      if (!session) return;
+      splash.remove();
+
+      const main = SH.mountShell({
+        container: document.getElementById('app'),
+        session,
+        active: 'dashboard',
+        title: `Welcome, ${String(session.profile.name).split(' ')[0]}`,
+        subtitle: `${session.profile.department} · ${session.profile.teacher_id}`,
+        quickAction: `<a href="./create-assignment.html" aria-label="Create assignment" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-primary-container/80 text-on-primary-container border border-primary/30 hover:bg-primary-container">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">add</span>
+        </a>`,
+      });
+
+      main.innerHTML = SH.skeleton(6, 40);
+
+      try {
+        const [data, unreadData] = await Promise.all([
+          SH.get('/api/teacher/overview'),
+          SH.get('/api/chat/unread').catch(() => null),
+        ]);
+        const unreadCount = (unreadData && unreadData.unread) || 0;
+        const today = data.todayClasses || [];
+        main.innerHTML = `
+          <section class="grid grid-cols-2 md:grid-cols-4 gap-gutter-md sh-enter">
+            ${SH.statCard({ label: 'Classes', value: data.classes.length, hint: 'sections assigned', icon: 'class', tone: 'text-primary' })}
+            ${SH.statCard({ label: 'Students', value: data.studentCount, hint: 'across classes', icon: 'groups', tone: 'text-tertiary' })}
+            ${SH.statCard({ label: 'Today', value: today.length, hint: 'classes scheduled', icon: 'schedule', tone: 'text-warning' })}
+            ${SH.statCard({ label: 'Feedback needed', value: data.studentsWithoutFeedback, hint: 'students pending', icon: 'rate_review', tone: 'text-success' })}
+          </section>
+
+          <section class="flex flex-col gap-gutter-sm sh-enter sh-enter--delay-1">
+            <h2 class="font-title text-title-md text-on-surface">Quick actions</h2>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-gutter-sm">
+              ${[
+                ['Create assignment', 'note_add', './create-assignment.html'],
+                ['Upload material', 'upload_file', './upload-material.html'],
+                ['Mark attendance', 'fact_check', './attendance.html'],
+                ['Marks management', 'grade', './marks.html'],
+                ['Review quizzes', 'quiz', './quizzes.html'],
+                ['Student Messages', 'chat', './student-messages.html'],
+              ].map(([label, icon, href]) => `<a href="${href}" class="p-gutter-md rounded-xl bg-surface-container-low/80 border border-glass-white/10 flex items-center gap-gutter-sm hover:bg-surface-container-high">
+                <span class="material-symbols-outlined text-primary" aria-hidden="true">${icon}</span>
+                <span class="font-label text-label-md text-on-surface">${label}</span>
+              </a>`).join('')}
+            </div>
+          </section>
+
+          <section class="sh-card p-gutter-lg flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between"><h2 class="font-title text-title-md text-on-surface">Today's schedule</h2><a href="./timetable.html" class="font-label text-label-md text-primary hover:underline">Full timetable</a></div>
+            ${today.length ? today.map((slot) => `<div class="flex items-center justify-between gap-2">
+              <div class="min-w-0"><p class="font-body text-body-md text-on-surface truncate">${SH.esc(slot.subject)}</p><p class="font-label text-label-sm text-outline">${SH.esc(slot.class)} ${SH.esc(slot.section)} · ${SH.esc(slot.room || '')}</p></div>
+              <span class="font-mono text-[11px] text-tertiary whitespace-nowrap">${SH.fmtTime(slot.start_time)}</span>
+            </div>`).join('<div class="sh-divider"></div>') : SH.empty('event_busy', 'No classes scheduled today.')}
+          </section>
+
+          <section class="sh-card p-gutter-lg flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between"><h2 class="font-title text-title-md text-on-surface">My classes</h2><a href="./classes.html" class="font-label text-label-md text-primary hover:underline">Manage</a></div>
+            ${data.classAverages.map((c) => `<a href="./class.html?class=${encodeURIComponent(c.label.split(' · ')[0])}&section=${encodeURIComponent(c.label.split(' · ')[1] || '')}" class="flex items-center justify-between gap-2 py-1 border-b border-glass-white/10 last:border-0">
+              <span class="font-body text-body-md text-on-surface">${SH.esc(c.label)}</span>
+            </a>`).join('') || SH.empty('class', 'No classes assigned.')}
+          </section>
+        `;
+      } catch (error) {
+        main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('error', error.message)}</div>`;
+      }
+    })();
+  </script>
+</body>
+
+</html>

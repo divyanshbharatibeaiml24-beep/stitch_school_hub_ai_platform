@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="../../assets/loader.css">
+  <script src="../../assets/loader.js"></script>
+  <title>Shree Sharada – Admin Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/theme.js"></script>
+  <script>tailwind.config = window.SH_TAILWIND_CONFIG;</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Ubuntu:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/portal.css">
+  <style>
+    .material-symbols-outlined { display:inline-block;width:1em;height:1em;line-height:1!important;box-sizing:content-box;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle; }
+  </style>
+</head>
+
+<body class="sh-body text-on-surface font-body antialiased">
+  <div id="sh-splash" class="min-h-screen flex items-center justify-center px-6">
+    <div class="w-full max-w-sm flex flex-col gap-3">
+      <div class="sh-skeleton" style="height:56px"></div>
+      <div class="sh-skeleton" style="height:96px"></div>
+      <div class="sh-skeleton" style="height:140px"></div>
+      <div class="sh-skeleton" style="height:220px"></div>
+    </div>
+  </div>
+  <div id="app"></div>
+
+  <script src="../assets/api.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    (async function () {
+      const splash = document.getElementById('sh-splash');
+      const session = await SH.requireRole('admin');
+      if (!session) return;
+      splash.remove();
+
+      const main = SH.mountShell({
+        container: document.getElementById('app'),
+        session,
+        active: 'dashboard',
+        title: 'Administration',
+        subtitle: `Administrator · ${session.profile.admin_id}`,
+      });
+
+      main.innerHTML = SH.skeleton(6, 40);
+
+      try {
+        const data = await SH.get('/api/admin/overview');
+        const s = data.stats;
+        main.innerHTML = `
+          <section class="grid grid-cols-2 md:grid-cols-4 gap-gutter-md sh-enter">
+            ${SH.statCard({ label: 'Students', value: s.totalStudents, hint: `${s.activeStudents} active · ${s.inactiveStudents} pending`, icon: 'groups', tone: 'text-primary', href: './students.html' })}
+            ${SH.statCard({ label: 'Teachers', value: s.totalTeachers, hint: `${s.activeStaff} active staff`, icon: 'co_present', tone: 'text-tertiary', href: './teachers.html' })}
+            ${SH.statCard({ label: 'Pending approvals', value: s.pendingApprovals, hint: s.pendingApprovals ? 'action required' : 'queue clear', icon: 'pending_actions', tone: s.pendingApprovals ? 'text-warning' : 'text-success', href: './approvals.html' })}
+            ${SH.statCard({ label: 'Attendance', value: `${s.attendancePercent}%`, hint: `${s.absentMarks} absences`, icon: 'analytics', tone: 'text-secondary', href: './attendance.html' })}
+          </section>
+
+          <section class="flex flex-col gap-gutter-sm sh-enter sh-enter--delay-1">
+            <h2 class="font-title text-title-md text-on-surface">Management</h2>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-gutter-sm">
+              ${[
+                ['Students', 'groups', './students.html'],
+                ['Teachers', 'co_present', './teachers.html'],
+                ['Approvals', 'pending_actions', './approvals.html'],
+                ['Classes', 'class', './classes.html'],
+                ['Subjects', 'school', './subjects.html'],
+                ['Assignments', 'assignment', './assignments.html'],
+                ['Study materials', 'menu_book', './materials.html'],
+                ['Quizzes', 'quiz', './quizzes.html'],
+                ['Attendance', 'donut_large', './attendance.html'],
+                ['Announcements', 'campaign', './announcements.html'],
+                ['Reports', 'insights', './reports.html'],
+              ].map(([label, icon, href]) => `<a href="${href}" class="p-gutter-md rounded-xl bg-surface-container-low/80 border border-glass-white/10 flex items-center gap-gutter-sm hover:bg-surface-container-high">
+                <span class="material-symbols-outlined text-primary" aria-hidden="true">${icon}</span>
+                <span class="font-label text-label-md text-on-surface">${label}</span>
+              </a>`).join('')}
+            </div>
+          </section>
+
+          <section class="sh-card p-gutter-lg flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between"><h2 class="font-title text-title-md text-on-surface">Class overview</h2><a href="./classes.html" class="font-label text-label-md text-primary hover:underline">Details</a></div>
+            ${data.byClass.map((c) => `<div class="flex items-center justify-between gap-2 py-1 border-b border-glass-white/10 last:border-0">
+              <span class="font-body text-body-md text-on-surface">${SH.esc(c.class)} ${SH.esc(c.section)}</span>
+              <span class="flex items-center gap-2"><span class="font-label text-label-sm text-outline">${c.students} students</span>${SH.attendanceChip(c.attendance)}</span>
+            </div>`).join('')}
+          </section>
+
+          <section class="sh-card p-gutter-lg flex flex-col gap-2">
+            <div class="flex items-center justify-between"><h2 class="font-title text-title-md text-on-surface">Recent activity</h2><a href="./audit.html" class="font-label text-label-md text-primary hover:underline">Audit log</a></div>
+            ${data.recentActivity.slice(0, 6).map((log) => `<div class="flex items-start gap-2 py-1 border-b border-glass-white/10 last:border-0">
+              <span class="material-symbols-outlined text-outline text-title-md mt-0.5" aria-hidden="true">shield</span>
+              <div class="min-w-0"><p class="font-body text-body-md text-on-surface">${SH.esc(SH.actionLabel(log.action))}</p><p class="font-label text-label-sm text-outline">${SH.esc(log.actor_role)} · ${SH.fmtDateTime(log.created_at)}</p></div>
+            </div>`).join('')}
+          </section>
+        `;
+      } catch (error) {
+        main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('error', error.message)}</div>`;
+      }
+    })();
+  </script>
+</body>
+
+</html>

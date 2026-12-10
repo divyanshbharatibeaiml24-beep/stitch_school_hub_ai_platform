@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="/assets/loader.css">
+  <script src="/assets/loader.js"></script>
+  <title>Shree Sharada – Student Management System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/portal/assets/theme.js"></script>
+  <script>tailwind.config = window.SH_TAILWIND_CONFIG;</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Ubuntu:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="/portal/assets/portal.css">
+  <style>
+    .material-symbols-outlined { display:inline-block;width:1em;height:1em;line-height:1!important;box-sizing:content-box;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle; }
+  </style>
+</head>
+
+<body class="sh-body text-on-surface font-body antialiased">
+  <div id="sh-splash" class="min-h-screen flex items-center justify-center px-6">
+    <div class="w-full max-w-sm flex flex-col gap-3">
+      <div class="sh-skeleton" style="height:56px"></div>
+      <div class="sh-skeleton" style="height:96px"></div>
+      <div class="sh-skeleton" style="height:140px"></div>
+      <div class="sh-skeleton" style="height:220px"></div>
+    </div>
+  </div>
+  <div id="app"></div>
+
+  <script src="/portal/assets/api.js"></script>
+  <script src="/portal/assets/shell.js"></script>
+  <script src="/portal/assets/views.js"></script>
+  <script>
+    (async function () {
+      const splash = document.getElementById('sh-splash');
+      const match = window.location.pathname.match(/^\/portal\/(student|teacher|admin)\/([\w-]+)\.html$/);
+      if (!match) {
+        window.location.replace('/portal/login.html');
+        return;
+      }
+      const role = match[1];
+      const view = match[2];
+      const meta = (SH.SECTION_META[role] && SH.SECTION_META[role][view]) || { title: 'Shree Sharada' };
+      document.title = `Shree Sharada – ${meta.title}`;
+
+      const session = await SH.requireRole(role);
+      if (!session) return;
+      splash.remove();
+
+      const subtitle = session.profile.class
+        ? `${session.profile.class} ${session.profile.section} · ${session.profile.department}`
+        : (session.profile.teacher_id || session.profile.admin_id || '');
+
+      const main = SH.mountShell({
+        container: document.getElementById('app'),
+        session,
+        active: view,
+        title: meta.title,
+        subtitle,
+      });
+
+      const render = SH.sectionViews[role] && SH.sectionViews[role][view];
+      if (!render) {
+        main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('error', 'This page is not available.')}</div>`;
+        return;
+      }
+
+      main.innerHTML = SH.skeleton(5, 44);
+      try {
+        await render(main, session, new URLSearchParams(window.location.search));
+      } catch (error) {
+        main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('error', error.message)}</div>`;
+      }
+    })();
+  </script>
+</body>
+
+</html>

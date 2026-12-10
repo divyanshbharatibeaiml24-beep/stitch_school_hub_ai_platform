@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="../../assets/loader.css">
+  <script src="../../assets/loader.js"></script>
+  <title>Shree Sharada – Assignment Management</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/theme.js"></script>
+  <script>tailwind.config = window.SH_TAILWIND_CONFIG;</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Ubuntu:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/portal.css">
+  <style>
+    .material-symbols-outlined { display:inline-block;width:1em;height:1em;line-height:1!important;box-sizing:content-box;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle; }
+  </style>
+</head>
+
+<body class="sh-body text-on-surface font-body antialiased">
+  <div id="sh-splash" class="min-h-screen flex items-center justify-center px-6">
+    <div class="w-full max-w-sm flex flex-col gap-3">
+      <div class="sh-skeleton" style="height:56px"></div>
+      <div class="sh-skeleton" style="height:96px"></div>
+      <div class="sh-skeleton" style="height:140px"></div>
+      <div class="sh-skeleton" style="height:220px"></div>
+    </div>
+  </div>
+  <div id="app"></div>
+
+  <script src="../assets/api.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    (async function () {
+      const splash = document.getElementById('sh-splash');
+      const session = await SH.requireRole('teacher');
+      if (!session) return;
+      splash.remove();
+
+      const NAV = [
+        { key: 'home', label: 'Home', icon: 'home', href: './dashboard.html' },
+        { key: 'assign', label: 'Assign', icon: 'assignment', href: './assignments.html' },
+        { key: 'study', label: 'Study', icon: 'menu_book', href: './materials.html' },
+        { key: 'roster', label: 'Roster', icon: 'groups', href: './dashboard.html#roster' },
+        { key: 'profile', label: 'Profile', icon: 'person', href: '/portal/profile.html' },
+      ];
+
+      const main = SH.mountShell({
+        container: document.getElementById('app'),
+        session,
+        nav: NAV,
+        active: 'assign',
+        greet: 'Assignment Management',
+        sub: `${session.profile.department} · ${session.profile.teacher_id}`,
+        quickAction: `<a href="./create-assignment.html" aria-label="Create assignment" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-primary-container/80 text-on-primary-container border border-primary/30 hover:bg-primary-container">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">add</span>
+        </a><button type="button" id="new-assignment" class="hidden" aria-hidden="true"></button>`,
+      });
+
+      main.innerHTML = SH.skeleton(6, 44);
+      let assignments = [];
+      let meta = { assignments: [] };
+
+      const STATUS_TONE = { draft: 'muted', published: 'success', closed: 'urgent' };
+
+      function card(a) {
+        return `<article class="sh-card sh-card--tight p-gutter-lg flex flex-col gap-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="sh-chip sh-chip--${STATUS_TONE[a.status] || 'muted'}">${a.status}</span>
+              <span class="sh-chip sh-chip--muted">${SH.esc(a.class)} ${SH.esc(a.section)}</span>
+              <span class="font-label text-label-sm text-on-surface-variant">${SH.esc(a.subject)}</span>
+            </div>
+            <span class="font-label text-label-sm text-outline whitespace-nowrap">${SH.fmtDate(a.due_at)}</span>
+          </div>
+          <h3 class="font-title text-title-md text-on-surface">${SH.esc(a.title)}</h3>
+          <p class="font-label text-label-md text-on-surface-variant">${a.chapter ? `${SH.esc(a.chapter)} · ` : ''}${a.max_marks} marks · ${a.submission_count} submissions</p>
+          <div class="flex flex-wrap gap-2 pt-1">
+            ${a.status !== 'published' ? `<button type="button" class="sh-btn sh-btn--sm sh-btn--success" data-publish="${a.id}"><span class="material-symbols-outlined" aria-hidden="true">publish</span> Publish</button>` : ''}
+            ${a.status === 'published' ? `<button type="button" class="sh-btn sh-btn--sm sh-btn--ghost" data-close="${a.id}"><span class="material-symbols-outlined" aria-hidden="true">lock</span> Close</button>` : ''}
+            <a class="sh-btn sh-btn--sm sh-btn--primary" href="./assignment.html?id=${a.id}">
+              <span class="material-symbols-outlined" aria-hidden="true">grading</span> Submissions (${a.submission_count})
+            </a>
+            <button type="button" class="sh-btn sh-btn--sm sh-btn--ghost" data-extend="${a.id}">
+              <span class="material-symbols-outlined" aria-hidden="true">schedule</span> Extend
+            </button>
+          </div>
+        </article>`;
+      }
+
+      function render() {
+        main.innerHTML = `
+          <section class="grid grid-cols-3 gap-gutter-sm sh-enter">
+            ${SH.statCard({ label: 'Total', value: assignments.length, hint: 'assignments', icon: 'assignment', tone: 'text-primary' })}
+            ${SH.statCard({ label: 'Published', value: assignments.filter((a) => a.status === 'published').length, hint: 'live for students', icon: 'publish', tone: 'text-success' })}
+            ${SH.statCard({ label: 'Submissions', value: assignments.reduce((n, a) => n + (a.submission_count || 0), 0), hint: 'received', icon: 'inbox', tone: 'text-tertiary' })}
+          </section>
+
+          <section class="flex flex-col gap-gutter-sm">
+            ${assignments.length ? assignments.map(card).join('') : `<div class="sh-card p-gutter-lg">${SH.empty('assignment', 'No assignments yet. Create your first one.')}</div>`}
+          </section>
+        `;
+
+        main.querySelectorAll('[data-publish]').forEach((button) => button.addEventListener('click', () => patch(button.dataset.publish, { status: 'published' })));
+        main.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => patch(button.dataset.close, { status: 'closed' })));
+        main.querySelectorAll('[data-extend]').forEach((button) => {
+          button.addEventListener('click', () => {
+            const item = assignments.find((a) => a.id === Number(button.dataset.extend));
+            if (item) extend(item);
+          });
+        });
+      }
+
+      async function load() {
+        try {
+          const [list, metaResult] = await Promise.all([SH.get('/api/assignments'), SH.get('/api/academic/meta')]);
+          assignments = list.assignments || [];
+          meta = metaResult;
+          render();
+        } catch (error) {
+          main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('error', error.message)}</div>`;
+        }
+      }
+
+      async function patch(id, body) {
+        try {
+          await SH.put(`/api/assignments/${id}`, body);
+          SH.toast('Assignment updated.', 'success');
+          await load();
+        } catch (error) {
+          SH.toast(error.message, 'error');
+        }
+      }
+
+      function extend(item) {
+        const d = new Date(item.due_at);
+        const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        const modal = SH.buildModal({
+          title: 'Extend deadline',
+          body: `<p class="font-label text-label-md text-on-surface-variant mb-3">${SH.esc(item.title)}</p>
+            <label><span class="sh-label">New deadline</span><input type="datetime-local" class="sh-input" id="new-due" value="${local}"></label>
+            <label class="flex items-center gap-2 mt-4"><input type="checkbox" id="allow-late" class="w-4 h-4 rounded" ${item.allow_late ? 'checked' : ''}><span class="font-body text-body-md text-on-surface">Allow late submissions after the deadline</span></label>`,
+          actions: '<button type="button" class="sh-btn sh-btn--ghost" data-close>Cancel</button><button type="button" class="sh-btn sh-btn--primary" data-save>Save deadline</button>',
+        });
+        SH.modal(modal, true);
+        modal.querySelector('[data-save]').addEventListener('click', async () => {
+          try {
+            await SH.put(`/api/assignments/${item.id}`, {
+              due_at: modal.querySelector('#new-due').value,
+              allow_late: modal.querySelector('#allow-late').checked ? '1' : '0',
+            });
+            SH.modal(modal, false);
+            setTimeout(() => modal.remove(), 260);
+            SH.toast('Deadline updated.', 'success');
+            await load();
+          } catch (error) {
+            SH.toast(error.message, 'error');
+          }
+        });
+      }
+
+      /* ------------------------------------------------------- create form */
+
+      function openCreate() {
+        const pairs = meta.assignments || [];
+        if (!pairs.length) {
+          SH.toast('You have no assigned classes to create work for.', 'error');
+          return;
+        }
+        const defaultDue = new Date(Date.now() + 7 * 86400000);
+        const local = new Date(defaultDue.getTime() - defaultDue.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        const modal = SH.buildModal({
+          title: 'New assignment',
+          wide: true,
+          body: `
+            <form id="assignment-form" class="flex flex-col gap-3">
+              <label><span class="sh-label">Title</span><input class="sh-input" name="title" maxlength="160" required placeholder="e.g. Quadratic equations — practice set"></label>
+              <label><span class="sh-label">Class & subject</span>
+                <select class="sh-select" name="pair" required>
+                  ${pairs.map((p, i) => `<option value="${i}">${SH.esc(p.class)} ${SH.esc(p.section)} · ${SH.esc(p.subject)}</option>`).join('')}
+                </select>
+              </label>
+              <div class="grid grid-cols-2 gap-3">
+                <label><span class="sh-label">Unit (optional)</span><input type="number" min="1" class="sh-input" name="unit_no" placeholder="Unit 3"></label>
+                <label><span class="sh-label">Chapter</span><input class="sh-input" name="chapter" placeholder="Chapter 4"></label>
+              </div>
+              <label><span class="sh-label">Description</span><textarea class="sh-textarea" name="description" placeholder="What students should complete"></textarea></label>
+              <label><span class="sh-label">Detailed instructions</span><textarea class="sh-textarea" name="instructions" placeholder="Steps, format, and what to submit"></textarea></label>
+              <div class="grid grid-cols-2 gap-3">
+                <label><span class="sh-label">Maximum marks</span><input type="number" min="1" max="1000" class="sh-input" name="max_marks" value="10" required></label>
+                <label><span class="sh-label">Deadline</span><input type="datetime-local" class="sh-input" name="due_at" value="${local}" required></label>
+              </div>
+              <label><span class="sh-label">Allowed files</span>
+                <div class="flex flex-wrap gap-3 py-1">
+                  ${['pdf', 'jpg', 'jpeg', 'png'].map((t) => `<label class="flex items-center gap-2 font-body text-body-md text-on-surface"><input type="checkbox" class="w-4 h-4" name="types" value="${t}" ${t === 'pdf' || t === 'jpg' || t === 'jpeg' || t === 'png' ? 'checked' : ''}> ${t.toUpperCase()}</label>`).join('')}
+                </div>
+              </label>
+              <div class="flex flex-wrap gap-4">
+                <label class="flex items-center gap-2 font-body text-body-md text-on-surface"><input type="checkbox" class="w-4 h-4" name="allow_late"> Allow late submissions</label>
+                <label class="flex items-center gap-2 font-body text-body-md text-on-surface"><input type="checkbox" class="w-4 h-4" name="allow_resubmit" checked> Allow resubmission</label>
+              </div>
+              <label><span class="sh-label">Attachment (PDF or image, optional)</span><input type="file" class="sh-input" name="attachment" accept=".pdf,.jpg,.jpeg,.png"></label>
+              <div class="flex flex-wrap justify-end gap-2 mt-2">
+                <button type="button" class="sh-btn sh-btn--ghost" data-close>Cancel</button>
+                <button type="button" class="sh-btn sh-btn--ghost" data-save="draft">Save draft</button>
+                <button type="button" class="sh-btn sh-btn--primary" data-save="published">Publish assignment</button>
+              </div>
+            </form>`,
+        });
+        SH.modal(modal, true);
+        const form = modal.querySelector('#assignment-form');
+
+        modal.querySelectorAll('[data-save]').forEach((button) => {
+          button.addEventListener('click', async () => {
+            if (!form.reportValidity()) return;
+            const pair = pairs[Number(form.pair.value)];
+            const types = Array.from(form.querySelectorAll('input[name="types"]:checked')).map((i) => i.value);
+            if (!types.length) {
+              SH.toast('Choose at least one allowed file type.', 'error');
+              return;
+            }
+            const data = new FormData();
+            data.append('title', form.title.value);
+            data.append('subject', pair.subject);
+            data.append('class', pair.class);
+            data.append('section', pair.section);
+            data.append('unit_no', form.unit_no.value);
+            data.append('chapter', form.chapter.value);
+            data.append('description', form.description.value);
+            data.append('instructions', form.instructions.value);
+            data.append('max_marks', form.max_marks.value);
+            data.append('due_at', form.due_at.value);
+            data.append('allowed_types', types.join(','));
+            data.append('allow_late', form.allow_late.checked ? '1' : '0');
+            data.append('allow_resubmit', form.allow_resubmit.checked ? '1' : '0');
+            data.append('status', button.dataset.save);
+            if (form.attachment.files[0]) data.append('files', form.attachment.files[0]);
+            button.disabled = true;
+            try {
+              await SH.upload('/api/assignments', data);
+              SH.modal(modal, false);
+              setTimeout(() => modal.remove(), 260);
+              SH.toast(button.dataset.save === 'published' ? 'Assignment published to students.' : 'Assignment saved as a draft.', 'success');
+              await load();
+            } catch (error) {
+              SH.toast(error.message, 'error');
+            } finally {
+              button.disabled = false;
+            }
+          });
+        });
+      }
+
+      document.getElementById('new-assignment').addEventListener('click', openCreate);
+
+      /* ------------------------------------------------------- submissions */
+
+      async function openSubmissions(id) {
+        let payload;
+        try {
+          payload = await SH.get(`/api/assignments/${id}/submissions`);
+        } catch (error) {
+          SH.toast(error.message, 'error');
+          return;
+        }
+        const { assignment, submissions } = payload;
+        const body = submissions.length ? `<div class="flex flex-col gap-3">
+          ${submissions.map((s) => `
+            <div class="sh-card sh-card--soft p-3 flex flex-col gap-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="font-title text-title-md text-on-surface truncate">${SH.esc(s.student_name)}</p>
+                  <p class="font-label text-label-sm text-outline">${SH.esc(s.registration_no)} · ${SH.fmtDateTime(s.submitted_at)}</p>
+                </div>
+                ${SH.submissionChip(s.status)}
+              </div>
+              ${s.description ? `<p class="font-body text-body-md text-on-surface-variant">${SH.esc(s.description)}</p>` : ''}
+              <div class="flex flex-col gap-1.5">
+                ${s.files.map((f) => `<a class="sh-file" href="/api/submission-files/${f.id}" target="_blank" rel="noopener">
+                  <span class="material-symbols-outlined ${String(f.mime).includes('pdf') ? 'text-error' : 'text-primary'}" aria-hidden="true">${SH.fileIcon(f.mime)}</span>
+                  <span class="min-w-0 flex-1"><span class="sh-file__name block">${SH.esc(f.original_name)}</span><span class="font-label text-label-sm text-outline">${SH.bytes(f.size)} · tap to open</span></span>
+                  <span class="material-symbols-outlined text-outline" aria-hidden="true">download</span>
+                </a>`).join('')}
+              </div>
+              ${s.status === 'evaluated'
+                ? `<p class="font-label text-label-md text-success">Marked ${s.marks}/${assignment.max_marks}${s.feedback ? ` · ${SH.esc(s.feedback)}` : ''}</p>`
+                : `<form class="flex flex-col gap-2 pt-1" data-evaluate="${s.id}">
+                    <div class="grid grid-cols-2 gap-2">
+                      <input type="number" min="0" max="${assignment.max_marks}" class="sh-input" name="marks" placeholder="Marks / ${assignment.max_marks}" required>
+                      <button type="button" class="sh-btn sh-btn--ghost sh-btn--sm" data-resubmit="${s.id}">Request resubmission</button>
+                    </div>
+                    <textarea class="sh-textarea" name="feedback" placeholder="Feedback for the student"></textarea>
+                    <button type="submit" class="sh-btn sh-btn--primary sh-btn--sm">Save marks & feedback</button>
+                  </form>`}
+            </div>`).join('')}
+        </div>` : SH.empty('inbox', 'No submissions yet.');
+
+        const modal = SH.buildModal({ title: `Submissions · ${assignment.title}`, body, wide: true });
+        SH.modal(modal, true);
+
+        modal.querySelectorAll('[data-evaluate]').forEach((form) => {
+          form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const submissionId = form.dataset.evaluate;
+            try {
+              await SH.post(`/api/submissions/${submissionId}/evaluate`, {
+                marks: form.marks.value,
+                feedback: form.feedback.value,
+              });
+              SH.toast('Submission evaluated.', 'success');
+              SH.modal(modal, false);
+              setTimeout(() => modal.remove(), 260);
+              await load();
+            } catch (error) {
+              SH.toast(error.message, 'error');
+            }
+          });
+        });
+        modal.querySelectorAll('[data-resubmit]').forEach((button) => {
+          button.addEventListener('click', async () => {
+            const form = button.closest('form');
+            try {
+              await SH.post(`/api/submissions/${button.dataset.resubmit}/evaluate`, {
+                status: 'resubmission_requested',
+                feedback: form.feedback.value || 'Please revise and resubmit your work.',
+              });
+              SH.toast('Resubmission requested.', 'success');
+              SH.modal(modal, false);
+              setTimeout(() => modal.remove(), 260);
+            } catch (error) {
+              SH.toast(error.message, 'error');
+            }
+          });
+        });
+      }
+
+      await load();
+    })();
+  </script>
+</body>
+
+</html>

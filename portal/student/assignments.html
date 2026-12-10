@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="../../assets/loader.css">
+  <script src="../../assets/loader.js"></script>
+  <title>Shree Sharada – Assignments</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/theme.js"></script>
+  <script>tailwind.config = window.SH_TAILWIND_CONFIG;</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Ubuntu:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/portal.css">
+  <style>
+    .material-symbols-outlined { display:inline-block;width:1em;height:1em;line-height:1!important;box-sizing:content-box;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle; }
+  </style>
+</head>
+
+<body class="sh-body text-on-surface font-body antialiased">
+  <div id="sh-splash" class="min-h-screen flex items-center justify-center px-6">
+    <div class="w-full max-w-sm flex flex-col gap-3">
+      <div class="sh-skeleton" style="height:56px"></div>
+      <div class="sh-skeleton" style="height:96px"></div>
+      <div class="sh-skeleton" style="height:140px"></div>
+      <div class="sh-skeleton" style="height:220px"></div>
+    </div>
+  </div>
+  <div id="app"></div>
+
+  <script src="../assets/api.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    (async function () {
+      const splash = document.getElementById('sh-splash');
+      const session = await SH.requireRole('student');
+      if (!session) return;
+      splash.remove();
+
+      const NAV = [
+        { key: 'home', label: 'Home', icon: 'home', href: './dashboard.html' },
+        { key: 'work', label: 'Work', icon: 'assignment', href: './assignments.html' },
+        { key: 'study', label: 'Study', icon: 'menu_book', href: './materials.html' },
+        { key: 'ai', label: 'Maya', icon: 'auto_awesome', href: './ai.html' },
+        { key: 'profile', label: 'Profile', icon: 'person', href: '/portal/profile.html' },
+      ];
+
+      const main = SH.mountShell({
+        container: document.getElementById('app'),
+        session,
+        nav: NAV,
+        active: 'work',
+        greet: 'Assignments',
+        sub: `${session.profile.class} ${session.profile.section} · ${session.profile.department}`,
+      });
+
+      main.innerHTML = SH.skeleton(6, 44);
+      let assignments = [];
+      let filter = 'pending';
+
+      const BUCKETS = [
+        ['upcoming', 'Upcoming'],
+        ['pending', 'Pending'],
+        ['submitted', 'Submitted'],
+        ['overdue', 'Overdue'],
+        ['evaluated', 'Evaluated'],
+      ];
+
+      function counts() {
+        const map = { upcoming: 0, pending: 0, submitted: 0, overdue: 0, evaluated: 0 };
+        assignments.forEach((a) => { map[a.bucket] = (map[a.bucket] || 0) + 1; });
+        return map;
+      }
+
+      function card(a) {
+        const statusChip = a.submission ? SH.submissionChip(a.submission.status) : SH.assignmentChip(a.bucket);
+        const marks = a.submission && a.submission.status === 'evaluated'
+          ? `<span class="sh-chip sh-chip--success">${a.submission.marks}/${a.max_marks}</span>` : '';
+        return `<a href="./assignment.html?id=${a.id}" class="sh-card sh-card--tight sh-card--interactive p-gutter-lg flex flex-col gap-2 text-left">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              ${statusChip} ${marks}
+              <span class="font-label text-label-sm text-on-surface-variant">${SH.esc(a.subject)}</span>
+            </div>
+            <span class="font-label text-label-sm text-outline whitespace-nowrap">${SH.timeLeft(a.due_at)}</span>
+          </div>
+          <h3 class="font-title text-title-md text-on-surface">${SH.esc(a.title)}</h3>
+          <p class="font-label text-label-md text-on-surface-variant">${SH.esc(a.teacher_name || 'Faculty')}${a.chapter ? ` · ${SH.esc(a.chapter)}` : ''}</p>
+          <div class="flex items-center justify-between pt-1">
+            <span class="font-label text-label-sm text-outline">Due ${SH.fmtDateTime(a.due_at)}</span>
+            <span class="font-label text-label-sm text-primary inline-flex items-center gap-1">Open <span class="material-symbols-outlined text-sm" aria-hidden="true">arrow_forward</span></span>
+          </div>
+        </a>`;
+      }
+
+      function render() {
+        const c = counts();
+        const list = assignments.filter((a) => a.bucket === filter);
+        main.innerHTML = `
+          <section class="grid grid-cols-3 gap-gutter-sm sh-enter">
+            ${SH.statCard({ label: 'Pending', value: c.pending + c.upcoming, hint: 'to submit', icon: 'pending_actions', tone: 'text-warning' })}
+            ${SH.statCard({ label: 'Submitted', value: c.submitted, hint: 'awaiting marks', icon: 'task_alt', tone: 'text-primary' })}
+            ${SH.statCard({ label: 'Evaluated', value: c.evaluated, hint: 'marked', icon: 'grading', tone: 'text-success' })}
+          </section>
+
+          <div class="sh-scroll-x -mt-1" role="tablist" aria-label="Assignment filters">
+            ${BUCKETS.map(([key, label]) => `<button type="button" role="tab" class="sh-tab shrink-0" data-filter="${key}" aria-selected="${key === filter}">${label}${c[key] ? ` (${c[key]})` : ''}</button>`).join('')}
+          </div>
+
+          <section class="flex flex-col gap-gutter-sm" id="assignment-list">
+            ${list.length ? list.map(card).join('') : `<div class="sh-card p-gutter-lg">${SH.empty('assignment_turned_in', filter === 'pending' ? 'Nothing due this week. Check the other tabs.' : 'No assignments in this section.')}</div>`}
+          </section>
+        `;
+        main.querySelectorAll('[data-filter]').forEach((button) => {
+          button.addEventListener('click', () => { filter = button.dataset.filter; render(); });
+        });
+      }
+
+      async function load() {
+        try {
+          const result = await SH.get('/api/assignments');
+          assignments = result.assignments || [];
+          render();
+        } catch (error) {
+          main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('error', error.message)}</div>`;
+        }
+      }
+
+      await load();
+    })();
+  </script>
+</body>
+
+</html>

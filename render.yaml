@@ -1,0 +1,64 @@
+# Render Blueprint — Shree Sharada Student Management System
+# Deploy: Render Dashboard -> New -> Blueprint -> connect this repo.
+# Secrets are entered in the Render Dashboard (env vars), NEVER in this file.
+services:
+  - type: web
+    name: shree-sharada-portal
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      # --- runtime (non-secret, safe to commit) ---
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: DB_FILE
+        value: data/schoolhub.db
+      - key: MAX_UPLOAD_MB
+        value: "12"
+      - key: AI_ASSISTANT_NAME
+        value: Maya
+      - key: NVIDIA_BASE_URL
+        value: https://integrate.api.nvidia.com/v1
+      - key: NVIDIA_MODEL
+        value: nvidia/nemotron-3.5-lightning-30b-a3b
+      - key: NVIDIA_TIMEOUT_MS
+        value: "60000"
+      - key: ADMIN_NAME
+        value: Administrator
+      - key: ADMIN_TEACHER_ID
+        value: ADM-001
+
+      # --- secrets: sync:false = prompted in Render Dashboard, never in git ---
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Optional integrations — leave unset to disable (app still runs).
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: SMS_PROVIDER
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM_NUMBER
+        sync: false

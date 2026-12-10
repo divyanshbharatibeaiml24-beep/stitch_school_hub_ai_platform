@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="../../assets/loader.css">
+  <script src="../../assets/loader.js"></script>
+  <title>Shree Sharada – Study Materials</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/theme.js"></script>
+  <script>tailwind.config = window.SH_TAILWIND_CONFIG;</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Ubuntu:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/portal.css">
+  <style>
+    .material-symbols-outlined { display:inline-block;width:1em;height:1em;line-height:1!important;box-sizing:content-box;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle; }
+  </style>
+</head>
+
+<body class="sh-body text-on-surface font-body antialiased">
+  <div id="sh-splash" class="min-h-screen flex items-center justify-center px-6">
+    <div class="w-full max-w-sm flex flex-col gap-3">
+      <div class="sh-skeleton" style="height:56px"></div>
+      <div class="sh-skeleton" style="height:96px"></div>
+      <div class="sh-skeleton" style="height:140px"></div>
+      <div class="sh-skeleton" style="height:220px"></div>
+    </div>
+  </div>
+  <div id="app"></div>
+
+  <script src="../assets/api.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    (async function () {
+      const splash = document.getElementById('sh-splash');
+      const session = await SH.requireRole('student');
+      if (!session) return;
+      splash.remove();
+
+      const NAV = [
+        { key: 'home', label: 'Home', icon: 'home', href: './dashboard.html' },
+        { key: 'work', label: 'Work', icon: 'assignment', href: './assignments.html' },
+        { key: 'study', label: 'Study', icon: 'menu_book', href: './materials.html' },
+        { key: 'ai', label: 'Maya', icon: 'auto_awesome', href: './ai.html' },
+        { key: 'profile', label: 'Profile', icon: 'person', href: '/portal/profile.html' },
+      ];
+
+      const main = SH.mountShell({
+        container: document.getElementById('app'),
+        session,
+        nav: NAV,
+        active: 'study',
+        greet: 'Study Materials',
+        sub: `${session.profile.class} ${session.profile.section} · ${session.profile.department}`,
+      });
+
+      main.innerHTML = SH.skeleton(6, 44);
+      let materials = [];
+      let quizzes = [];
+      let subject = 'all';
+      let tab = 'materials';
+
+      function reader(material) {
+        const overlay = document.createElement('div');
+        overlay.className = 'sh-reader';
+        overlay.dataset.open = 'true';
+        overlay.innerHTML = `
+          <div class="sh-reader__bar">
+            <div class="min-w-0">
+              <p class="font-title text-title-md text-on-surface truncate">${SH.esc(material.title)}</p>
+              <p class="font-label text-label-sm text-outline truncate">${SH.esc(material.subject)}${material.chapter_name ? ` · ${SH.esc(material.chapter_name)}` : ''} · ${SH.bytes(material.size)}</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <a class="sh-btn sh-btn--icon sh-btn--ghost" href="/api/materials/${material.id}/download" aria-label="Download PDF" title="Download">
+                <span class="material-symbols-outlined" aria-hidden="true">download</span>
+              </a>
+              <a class="sh-btn sh-btn--icon sh-btn--ghost" href="/api/materials/${material.id}/download?inline=1" target="_blank" rel="noopener" aria-label="Open full screen" title="Full screen">
+                <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>
+              </a>
+              <button type="button" class="sh-btn sh-btn--icon sh-btn--ghost" data-close-reader aria-label="Close reader">
+                <span class="material-symbols-outlined" aria-hidden="true">close</span>
+              </button>
+            </div>
+          </div>
+          <iframe class="sh-reader__frame" title="PDF reader" src="/api/materials/${material.id}/download?inline=1#view=FitH"></iframe>
+        `;
+        document.body.appendChild(overlay);
+        document.body.style.overflow = 'hidden';
+        const close = () => {
+          overlay.remove();
+          document.body.style.overflow = '';
+          document.removeEventListener('keydown', onKey);
+        };
+        const onKey = (event) => { if (event.key === 'Escape') close(); };
+        document.addEventListener('keydown', onKey);
+        overlay.querySelector('[data-close-reader]').addEventListener('click', close);
+      }
+
+      function materialCard(m) {
+        const quiz = quizzes.find((q) => q.material_id === m.id && q.status === 'published');
+        return `<article class="sh-card sh-card--tight p-gutter-lg flex flex-col gap-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="sh-chip sh-chip--muted">${SH.esc(m.subject)}</span>
+              ${m.unit_no ? `<span class="sh-chip sh-chip--info">Unit ${m.unit_no}</span>` : ''}
+              ${m.chapter_no ? `<span class="sh-chip sh-chip--normal">Ch ${m.chapter_no}</span>` : ''}
+            </div>
+            <span class="material-symbols-outlined text-error" aria-hidden="true">picture_as_pdf</span>
+          </div>
+          <h3 class="font-title text-title-md text-on-surface">${SH.esc(m.title)}</h3>
+          <p class="font-label text-label-md text-on-surface-variant">${m.chapter_name ? `${SH.esc(m.chapter_name)} · ` : ''}${SH.esc(m.teacher_name || 'Faculty')}</p>
+          ${m.description ? `<p class="font-body text-body-md text-on-surface-variant leading-5 sh-truncate-2">${SH.esc(m.description)}</p>` : ''}
+          <p class="font-label text-label-sm text-outline">${SH.fmtDate(m.created_at)} · ${SH.bytes(m.size)} · ${m.downloads} downloads</p>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <a class="sh-btn sh-btn--sm sh-btn--primary" href="./reader.html?id=${m.id}">
+              <span class="material-symbols-outlined" aria-hidden="true">menu_book</span> Read
+            </a>
+            <a class="sh-btn sh-btn--sm sh-btn--ghost" href="/api/materials/${m.id}/download">
+              <span class="material-symbols-outlined" aria-hidden="true">download</span> Download
+            </a>
+            ${quiz ? `<a class="sh-btn sh-btn--sm sh-btn--success" href="./quiz-info.html?id=${quiz.id}">
+              <span class="material-symbols-outlined" aria-hidden="true">quiz</span> Quiz
+            </a>` : ''}
+            <a class="sh-btn sh-btn--sm sh-btn--ghost" href="./ai.html?material_id=${m.id}">
+              <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span> Ask AI
+            </a>
+          </div>
+        </article>`;
+      }
+
+      function quizRow(q) {
+        const attempt = q.attempted;
+        return `<a href="${q.attempted ? `./results.html?id=${q.id}` : `./quiz-info.html?id=${q.id}`}" class="sh-card sh-card--tight sh-card--interactive p-gutter-lg flex items-center gap-gutter-md">
+          <div class="w-11 h-11 rounded-xl bg-success/15 border border-success/30 flex items-center justify-center text-success shrink-0">
+            <span class="material-symbols-outlined" aria-hidden="true">quiz</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <p class="font-title text-title-md text-on-surface truncate">${SH.esc(q.title)}</p>
+            <p class="font-label text-label-sm text-on-surface-variant">${SH.esc(q.subject)}${q.chapter_name ? ` · ${SH.esc(q.chapter_name)}` : ''} · ${q.total_questions} questions</p>
+          </div>
+          <span class="sh-chip ${attempt ? 'sh-chip--success' : 'sh-chip--info'}">${attempt ? 'Completed' : 'Start'}</span>
+        </a>`;
+      }
+
+      function render() {
+        const subjects = [...new Set(materials.map((m) => m.subject))].sort();
+        const filtered = subject === 'all' ? materials : materials.filter((m) => m.subject === subject);
+        const grouped = {};
+        filtered.forEach((m) => {
+          const unit = m.unit_no ? `Unit ${m.unit_no}` : 'General';
+          grouped[unit] = grouped[unit] || [];
+          grouped[unit].push(m);
+        });
+
+        main.innerHTML = `
+          <section class="sh-card sh-card--tight p-gutter-lg flex items-center gap-gutter-md sh-enter">
+            <div class="w-11 h-11 rounded-xl bg-primary-container/30 border border-primary/30 flex items-center justify-center text-primary shrink-0">
+              <span class="material-symbols-outlined" aria-hidden="true">local_library</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="font-title text-title-md text-on-surface">${materials.length} chapter materials</p>
+              <p class="font-label text-label-sm text-on-surface-variant">${quizzes.length} quizzes available · ${session.profile.department}</p>
+            </div>
+          </section>
+
+          <div class="sh-scroll-x" role="tablist" aria-label="Study sections">
+            <button type="button" class="sh-tab shrink-0" data-tab="materials" aria-selected="${tab === 'materials'}">Materials</button>
+            <a class="sh-tab shrink-0" href="./quizzes.html" style="text-decoration:none">Quizzes</a>
+          </div>
+
+          ${tab === 'materials' ? `
+            <div class="sh-scroll-x" aria-label="Filter by subject">
+              <button type="button" class="sh-chip ${subject === 'all' ? 'sh-chip--info' : 'sh-chip--muted'} shrink-0" data-subject="all">All subjects</button>
+              ${subjects.map((s) => `<button type="button" class="sh-chip ${subject === s ? 'sh-chip--info' : 'sh-chip--muted'} shrink-0" data-subject="${SH.esc(s)}">${SH.esc(s)}</button>`).join('')}
+            </div>
+            ${Object.keys(grouped).length ? Object.keys(grouped).map((unit) => `
+              <section class="flex flex-col gap-gutter-sm">
+                <h2 class="font-title text-title-md text-on-surface mt-gutter-sm">${SH.esc(unit)}</h2>
+                ${grouped[unit].map(materialCard).join('')}
+              </section>`).join('') : `<div class="sh-card p-gutter-lg">${SH.empty('library_books', 'No study material has been published for your class yet.')}</div>`}
+          ` : `
+            <section class="flex flex-col gap-gutter-sm">
+              ${quizzes.length ? quizzes.map(quizRow).join('') : `<div class="sh-card p-gutter-lg">${SH.empty('quiz', 'No quizzes are available yet.')}</div>`}
+            </section>
+          `}
+        `;
+
+        main.querySelectorAll('[data-tab]').forEach((button) => {
+          button.addEventListener('click', () => { tab = button.dataset.tab; render(); });
+        });
+        main.querySelectorAll('[data-subject]').forEach((button) => {
+          button.addEventListener('click', () => { subject = button.dataset.subject; render(); });
+        });
+        main.querySelectorAll('[data-read]').forEach((button) => {
+          button.addEventListener('click', () => {
+            const material = materials.find((m) => m.id === Number(button.dataset.read));
+            if (material) reader(material);
+          });
+        });
+      }
+
+      try {
+        const result = await SH.get('/api/materials');
+        materials = result.materials || [];
+        quizzes = result.quizzes || [];
+        render();
+      } catch (error) {
+        main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('error', error.message)}</div>`;
+      }
+    })();
+  </script>
+</body>
+
+</html>

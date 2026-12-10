@@ -1,0 +1,25 @@
+{
+  "name": "school-hub-ai-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shree Sharada — role-based school portal with SQLite authentication, dashboards and administration",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node tests/run.js",
+    "test:api": "node tests/e2e.js",
+    "test:ui": "node tests/ui-smoke.js",
+    "test:connectivity": "node tests/connectivity.js",
+    "test:csrf": "node tests/csrf-client.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "express": "^5.3.0",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.5",
+    "pdf-parse": "^2.4.5"
+  },
+  "devDependencies": {
+    "jsdom": "31.0.1"
+  }
+}

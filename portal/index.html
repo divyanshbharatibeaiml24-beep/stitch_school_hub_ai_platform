@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="../assets/loader.css">
+  <script src="../assets/loader.js"></script>
+  <title>Shree Sharada – Student Management System</title>
+  <script>
+    // Signed-in visitors go straight to their role dashboard.
+    fetch('/api/auth/session', { credentials: 'same-origin' })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        window.location.replace(data && data.authenticated ? data.redirect : './login.html');
+      })
+      .catch(function () { window.location.replace('./login.html'); });
+  </script>
+</head>
+<body>
+  <noscript>
+    <p style="font-family:system-ui,sans-serif;color:#33383D;text-align:center;padding-top:40vh">
+      <a href="./login.html" style="color:#568CA5">Sign in to Shree Sharada</a>
+    </p>
+  </noscript>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="../../assets/loader.css">
+  <script src="../../assets/loader.js"></script>
+  <title>Shree Sharada – Student Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/theme.js"></script>
+  <script>tailwind.config = window.SH_TAILWIND_CONFIG;</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Ubuntu:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/portal.css">
+  <style>
+    .material-symbols-outlined { display:inline-block;width:1em;height:1em;line-height:1!important;box-sizing:content-box;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle; }
+  </style>
+</head>
+
+<body class="sh-body text-on-surface font-body antialiased">
+  <div id="sh-splash" class="min-h-screen flex items-center justify-center px-6">
+    <div class="w-full max-w-sm flex flex-col gap-3">
+      <div class="sh-skeleton" style="height:56px"></div>
+      <div class="sh-skeleton" style="height:96px"></div>
+      <div class="sh-skeleton" style="height:140px"></div>
+      <div class="sh-skeleton" style="height:220px"></div>
+    </div>
+  </div>
+  <div id="app"></div>
+
+  <script src="../assets/api.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    (async function () {
+      const splash = document.getElementById('sh-splash');
+      const session = await SH.requireRole('student');
+      if (!session) return;
+      splash.remove();
+
+      const main = SH.mountShell({
+        container: document.getElementById('app'),
+        session,
+        active: 'dashboard',
+        title: `Hi, ${String(session.profile.name).split(' ')[0]}`,
+        subtitle: `${session.profile.class} ${session.profile.section} · ${session.profile.department}`,
+        headerProfile: true,
+      });
+
+      main.innerHTML = SH.skeleton(6, 40);
+
+      try {
+                const [data, assignmentData, quizData, rankingData, unreadData] = await Promise.all([
+          SH.get('/api/student/overview'),
+          SH.get('/api/assignments'),
+          SH.get('/api/quizzes'),
+          SH.get('/api/student/ranking').catch(() => null),
+          SH.get('/api/chat/unread').catch(() => null),
+        ]);
+        const { student, attendance, grades, timetable, announcements } = data;
+        const assignments = assignmentData.assignments || [];
+        const quizzes = quizData.quizzes || [];
+        const pending = assignments.filter((a) => !a.submission && a.bucket !== 'overdue');
+        const submitted = assignments.filter((a) => a.submission && a.submission.status !== 'evaluated');
+        const todays = timetable.filter((slot) => slot.day_of_week === new Date().getDay()).slice(0, 3);
+
+        const r = rankingData && rankingData.ranking;
+        const unreadCount = (unreadData && unreadData.unread) || 0;
+        const links = [
+          ['Assignments', 'assignment', './assignments.html', `${pending.length} due`],
+          ['Study Materials', 'menu_book', './materials.html', 'Read PDFs'],
+          ['Quizzes', 'quiz', './quizzes.html', `${quizzes.filter((q) => !q.attempted).length} open`],
+          ['Attendance', 'donut_large', './attendance.html', 'View records'],
+          ['Timetable', 'calendar_month', './timetable.html', 'Weekly'],
+          ['Academic Performance', 'analytics', './performance.html', `${grades.overallPercent}%`],
+          ['My Ranking', 'workspace_premium', './ranking.html', r ? `${r.rank} · ${r.score}/100` : 'View rank'],
+          ['My Teachers', 'co_present', './teachers.html', 'Subject teachers'],
+          ['Messages', 'chat', './messages.html', unreadCount ? `${unreadCount} unread` : 'Chat with teachers'],
+          ['Leave Application', 'event_busy', './leave.html', 'Apply for leave'],
+        ];
+
+        const RANK_THEMES = { Bronze: '#EBD7BC', Silver: '#E9EDF2', Gold: '#F1DFA3', Platinum: '#EDDFF8', Diamond: '#DDF2FA' };
+        const dashShell = document.querySelector('.sh-shell');
+        main.classList.add('dash-rank-themed');
+        if (r) {
+          const bg = r.bg || RANK_THEMES[r.rank];
+          if (bg) {
+            main.style.setProperty('--dash-rank-bg', bg);
+            document.body.style.setProperty('--dash-rank-bg', bg);
+            if (dashShell) dashShell.style.setProperty('--dash-rank-bg', bg);
+            document.body.classList.add('dash-rank-active');
+          }
+        }
+
+        main.innerHTML = `
+          ${r ? `<a href="./ranking.html" class="sh-card sh-card--interactive p-gutter-lg flex flex-col gap-gutter-sm sh-enter sh-enter--delay-1" style="--rank-color:${SH.esc(r.color)}">
+            <div class="flex items-center gap-gutter-md flex-wrap">
+              <span class="rank-badge" style="--rank-color:${SH.esc(r.color)}"><span class="material-symbols-outlined" aria-hidden="true">${SH.esc(r.icon)}</span><span>${SH.esc(r.rank)}</span></span>
+              <div class="min-w-0">
+                <p class="font-headline text-headline-md text-on-surface tabular-nums">${r.score}<span class="text-title-md text-outline"> / 100</span></p>
+                <p class="font-label text-label-sm text-on-surface-variant">Your ranking category</p>
+              </div>
+              <span class="material-symbols-outlined text-outline ml-auto" aria-hidden="true">chevron_right</span>
+            </div>
+            <p class="font-label text-label-sm text-outline">See <span class="text-primary">My Ranking</span> for category student counts.</p>
+          </a>` : ''}
+
+          <section class="grid grid-cols-2 md:grid-cols-4 gap-gutter-md items-stretch sh-enter sh-enter--delay-1">
+            ${SH.statCard({ label: 'Attendance', value: 'Records', hint: 'view your attendance', icon: 'verified', tone: 'text-tertiary', href: './attendance.html' })}
+            ${SH.statCard({ label: 'Overall grade', value: grades.overallGrade, hint: `${grades.overallPercent}% average`, icon: 'workspace_premium', tone: 'text-warning' })}
+            ${SH.statCard({ label: 'To submit', value: pending.length, hint: `${submitted.length} awaiting marks`, icon: 'assignment', tone: 'text-primary' })}
+            ${SH.statCard({ label: 'Quizzes', value: quizzes.filter((q) => !q.attempted).length, hint: 'available now', icon: 'quiz', tone: 'text-success' })}
+          </section>
+
+          <section class="flex flex-col gap-gutter-sm sh-enter sh-enter--delay-2">
+            <h2 class="font-title text-title-md text-on-surface">Jump to</h2>
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-gutter-sm">
+              ${links.map(([label, icon, href, hint]) => `<a href="${href}" class="p-gutter-md rounded-xl bg-surface-container-low/80 border border-glass-white/10 flex items-center gap-gutter-sm hover:bg-surface-container-high">
+                <span class="material-symbols-outlined text-primary text-title-lg" aria-hidden="true">${icon}</span>
+                <span class="min-w-0"><span class="font-label text-label-md text-on-surface block truncate">${label}</span><span class="font-label text-label-sm text-outline block truncate">${hint}</span></span>
+              </a>`).join('')}
+            </div>
+          </section>
+
+          <section class="sh-card p-gutter-lg flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+              <h2 class="font-title text-title-md text-on-surface">${todays.length ? "Today's classes" : 'Next classes'}</h2>
+              <a href="./timetable.html" class="font-label text-label-md text-primary hover:underline">Timetable</a>
+            </div>
+            ${todays.length ? todays.map((slot) => `<div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-9 h-9 rounded-lg bg-primary-container/25 border border-primary/30 flex items-center justify-center text-primary shrink-0"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_book</span></span>
+                <div class="min-w-0"><p class="font-body text-body-md text-on-surface truncate">${SH.esc(slot.subject)}</p><p class="font-label text-label-sm text-outline truncate">${SH.esc(slot.room || '')}${slot.teacher_name ? ` · ${SH.esc(slot.teacher_name)}` : ''}</p></div>
+              </div>
+              <span class="font-mono text-[11px] text-tertiary whitespace-nowrap">${SH.fmtTime(slot.start_time)}</span>
+            </div>`).join('<div class="sh-divider"></div>') : SH.empty('event_busy', 'No classes scheduled today.')}
+          </section>
+
+          ${announcements.length ? `<section class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between"><h2 class="font-title text-title-md text-on-surface">Announcements</h2><a href="/portal/announcements.html" class="font-label text-label-md text-primary hover:underline">View all</a></div>
+            ${announcements.slice(0, 2).map((a) => SH.announcementCard(a)).join('')}
+          </section>` : ''}
+        `;
+
+        const fab = document.createElement('a');
+        fab.href = './ai.html';
+        fab.className = 'maya-fab';
+        fab.setAttribute('aria-label', 'Open Maya AI assistant');
+        fab.title = 'Maya \u2014 AI Assistant';
+        fab.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span><span class="sr-only">Maya AI Assistant</span>';
+        document.body.appendChild(fab);
+      } catch (error) {
+        main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('error', error.message)}</div>`;
+      }
+    })();
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="../../assets/loader.css">
+  <script src="../../assets/loader.js"></script>
+  <title>Shree Sharada – Study Material & Quizzes</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/theme.js"></script>
+  <script>tailwind.config = window.SH_TAILWIND_CONFIG;</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Ubuntu:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/portal.css">
+  <style>
+    .material-symbols-outlined { display:inline-block;width:1em;height:1em;line-height:1!important;box-sizing:content-box;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle; }
+  </style>
+</head>
+
+<body class="sh-body text-on-surface font-body antialiased">
+  <div id="sh-splash" class="min-h-screen flex items-center justify-center px-6">
+    <div class="w-full max-w-sm flex flex-col gap-3">
+      <div class="sh-skeleton" style="height:56px"></div>
+      <div class="sh-skeleton" style="height:96px"></div>
+      <div class="sh-skeleton" style="height:140px"></div>
+      <div class="sh-skeleton" style="height:220px"></div>
+    </div>
+  </div>
+  <div id="app"></div>
+
+  <script src="../assets/api.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    (async function () {
+      const splash = document.getElementById('sh-splash');
+      const session = await SH.requireRole('teacher');
+      if (!session) return;
+      splash.remove();
+
+      const NAV = [
+        { key: 'home', label: 'Home', icon: 'home', href: './dashboard.html' },
+        { key: 'assign', label: 'Assign', icon: 'assignment', href: './assignments.html' },
+        { key: 'study', label: 'Study', icon: 'menu_book', href: './materials.html' },
+        { key: 'roster', label: 'Roster', icon: 'groups', href: './dashboard.html#roster' },
+        { key: 'profile', label: 'Profile', icon: 'person', href: '/portal/profile.html' },
+      ];
+
+      const main = SH.mountShell({
+        container: document.getElementById('app'),
+        session,
+        nav: NAV,
+        active: 'study',
+        greet: 'Study Material',
+        sub: `${session.profile.department} · ${session.profile.teacher_id}`,
+        quickAction: `<a href="./upload-material.html" aria-label="Upload study material" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-primary-container/80 text-on-primary-container border border-primary/30 hover:bg-primary-container">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">upload_file</span>
+        </a><button type="button" id="new-material" class="hidden" aria-hidden="true"></button>`,
+      });
+
+      main.innerHTML = SH.skeleton(6, 44);
+      let materials = [];
+      let quizzes = [];
+      let meta = { assignments: [] };
+      let tab = 'materials';
+
+      function materialCard(m) {
+        const quiz = quizzes.find((q) => q.material_id === m.id);
+        return `<article class="sh-card sh-card--tight p-gutter-lg flex flex-col gap-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="sh-chip sh-chip--${m.status === 'published' ? 'success' : 'muted'}">${m.status}</span>
+              <span class="sh-chip sh-chip--muted">${SH.esc(m.class)} ${SH.esc(m.section || '')}</span>
+              <span class="font-label text-label-sm text-on-surface-variant">${SH.esc(m.subject)}</span>
+            </div>
+            <span class="material-symbols-outlined text-error" aria-hidden="true">picture_as_pdf</span>
+          </div>
+          <h3 class="font-title text-title-md text-on-surface">${SH.esc(m.title)}</h3>
+          <p class="font-label text-label-md text-on-surface-variant">${m.unit_no ? `Unit ${m.unit_no} · ` : ''}${m.chapter_no ? `Ch ${m.chapter_no} · ` : ''}${m.chapter_name ? SH.esc(m.chapter_name) : ''}</p>
+          <p class="font-label text-label-sm text-outline">${SH.bytes(m.size)} · ${m.downloads} downloads · ${SH.fmtDate(m.created_at)}${m.has_text ? ' · text extracted' : ' · no readable text'}</p>
+          ${m.description ? `<p class="font-body text-body-md text-on-surface-variant leading-5 sh-truncate-2">${SH.esc(m.description)}</p>` : ''}
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button type="button" class="sh-btn sh-btn--sm sh-btn--primary" data-generate="${m.id}">
+              <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span> Generate quiz
+            </button>
+            <button type="button" class="sh-btn sh-btn--sm sh-btn--ghost" data-toggle="${m.id}">
+              <span class="material-symbols-outlined" aria-hidden="true">${m.status === 'published' ? 'visibility_off' : 'publish'}</span> ${m.status === 'published' ? 'Unpublish' : 'Publish'}
+            </button>
+            <a class="sh-btn sh-btn--sm sh-btn--ghost" href="/api/materials/${m.id}/download" target="_blank" rel="noopener">
+              <span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span> PDF
+            </a>
+            <button type="button" class="sh-btn sh-btn--sm sh-btn--danger" data-delete="${m.id}">
+              <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+            </button>
+          </div>
+          ${quiz ? `<p class="font-label text-label-sm ${quiz.approval_status === 'approved' ? 'text-success' : 'text-warning'}">${SH.esc(quiz.title)} · ${quiz.approval_status}${quiz.status === 'published' ? ' · published' : ''}</p>` : ''}
+        </article>`;
+      }
+
+      function quizCard(q) {
+        return `<article class="sh-card sh-card--tight p-gutter-lg flex flex-col gap-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="sh-chip sh-chip--${q.approval_status === 'approved' ? 'success' : 'important'}">${q.approval_status}</span>
+              <span class="sh-chip sh-chip--${q.status === 'published' ? 'success' : 'muted'}">${q.status}</span>
+              <span class="font-label text-label-sm text-on-surface-variant">${SH.esc(q.subject)}</span>
+            </div>
+            <span class="font-label text-label-sm text-outline whitespace-nowrap">${q.total_questions} Q</span>
+          </div>
+          <h3 class="font-title text-title-md text-on-surface">${SH.esc(q.title)}</h3>
+          <p class="font-label text-label-sm text-outline">${SH.esc(q.class)} ${SH.esc(q.section || '')} · ${q.attempt_count || 0} attempts${q.average != null ? ` · avg ${q.average}%` : ''}</p>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <a class="sh-btn sh-btn--sm sh-btn--ghost" href="./review-quiz.html?id=${q.id}">
+              <span class="material-symbols-outlined" aria-hidden="true">fact_check</span> Review
+            </a>
+            ${q.approval_status !== 'approved' ? `<button type="button" class="sh-btn sh-btn--sm sh-btn--success" data-approve="${q.id}">Approve</button>` : ''}
+            ${q.approval_status === 'approved' && q.status !== 'published' ? `<button type="button" class="sh-btn sh-btn--sm sh-btn--primary" data-publish-quiz="${q.id}">Publish</button>` : ''}
+            <a class="sh-btn sh-btn--sm sh-btn--ghost" href="./review-quiz.html?id=${q.id}">
+              <span class="material-symbols-outlined" aria-hidden="true">leaderboard</span> Results
+            </a>
+          </div>
+        </article>`;
+      }
+
+      function render() {
+        main.innerHTML = `
+          <section class="grid grid-cols-3 gap-gutter-sm sh-enter">
+            ${SH.statCard({ label: 'Materials', value: materials.length, hint: 'PDF chapters', icon: 'library_books', tone: 'text-primary' })}
+            ${SH.statCard({ label: 'Published', value: materials.filter((m) => m.status === 'published').length, hint: 'visible to students', icon: 'visibility', tone: 'text-success' })}
+            ${SH.statCard({ label: 'Quizzes', value: quizzes.length, hint: quizzes.filter((q) => q.approval_status === 'pending').length + ' awaiting review', icon: 'quiz', tone: 'text-tertiary' })}
+          </section>
+
+          <div class="sh-scroll-x" role="tablist" aria-label="Teacher study sections">
+            <button type="button" class="sh-tab shrink-0" data-tab="materials" aria-selected="${tab === 'materials'}">Materials</button>
+            <a class="sh-tab shrink-0" href="./quizzes.html" style="text-decoration:none">AI Quizzes</a>
+          </div>
+
+          <section class="flex flex-col gap-gutter-sm">
+            ${tab === 'materials'
+              ? (materials.length ? materials.map(materialCard).join('') : `<div class="sh-card p-gutter-lg">${SH.empty('library_books', 'Upload your first chapter PDF to get started.')}</div>`)
+              : (quizzes.length ? quizzes.map(quizCard).join('') : `<div class="sh-card p-gutter-lg">${SH.empty('auto_awesome', 'Generate a quiz from a chapter PDF to see it here.')}</div>`)}
+          </section>
+        `;
+
+        main.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => { tab = button.dataset.tab; render(); }));
+        main.querySelectorAll('[data-toggle]').forEach((button) => button.addEventListener('click', () => toggleMaterial(button.dataset.toggle)));
+        main.querySelectorAll('[data-delete]').forEach((button) => button.addEventListener('click', () => removeMaterial(button.dataset.delete)));
+        main.querySelectorAll('[data-generate]').forEach((button) => button.addEventListener('click', () => generate(button.dataset.generate, button)));
+        main.querySelectorAll('[data-approve]').forEach((button) => button.addEventListener('click', () => quizAction(button.dataset.approve, 'approve')));
+        main.querySelectorAll('[data-publish-quiz]').forEach((button) => button.addEventListener('click', () => quizAction(button.dataset.publishQuiz, 'publish')));
+      }
+
+      async function load() {
+        try {
+          const [materialList, quizList, metaResult] = await Promise.all([
+            SH.get('/api/materials'), SH.get('/api/quizzes'), SH.get('/api/academic/meta'),
+          ]);
+          materials = materialList.materials || [];
+          quizzes = quizList.quizzes || [];
+          meta = metaResult;
+          render();
+        } catch (error) {
+          main.innerHTML = `<div class="sh-card p-gutter-lg">${SH.empty('error', error.message)}</div>`;
+        }
+      }
+
+      async function toggleMaterial(id) {
+        const material = materials.find((m) => m.id === Number(id));
+        if (!material) return;
+        try {
+          await SH.put(`/api/materials/${id}`, { status: material.status === 'published' ? 'draft' : 'published' });
+          SH.toast(material.status === 'published' ? 'Material unpublished.' : 'Material published to students.', 'success');
+          await load();
+        } catch (error) {
+          SH.toast(error.message, 'error');
+        }
+      }
+
+      async function removeMaterial(id) {
+        const ok = await SH.confirm({ title: 'Delete material?', message: 'The PDF, its extracted text and any generated quizzes will be removed.', confirmLabel: 'Delete', danger: true });
+        if (!ok) return;
+        try {
+          await SH.del(`/api/materials/${id}`);
+          SH.toast('Material deleted.', 'success');
+          await load();
+        } catch (error) {
+          SH.toast(error.message, 'error');
+        }
+      }
+
+      async function quizAction(id, action) {
+        try {
+          await SH.post(`/api/quizzes/${id}/${action}`, {});
+          SH.toast(action === 'approve' ? 'Quiz approved.' : 'Quiz published to students.', 'success');
+          await load();
+        } catch (error) {
+          SH.toast(error.message, 'error');
+        }
+      }
+
+      async function generate(id, button) {
+        button.disabled = true;
+        button.innerHTML = '<span class="sh-typing"><span></span><span></span><span></span></span> Generating…';
+        SH.toast('Maya is building 10 questions from this chapter PDF…', 'info');
+        try {
+          await SH.post(`/api/materials/${id}/generate-quiz`, {});
+          SH.toast('Quiz generated. Review and approve it in the AI Quizzes tab.', 'success');
+          tab = 'quizzes';
+          await load();
+        } catch (error) {
+          SH.toast(error.message, 'error');
+          button.disabled = false;
+          button.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span> Generate quiz';
+        }
+      }
+
+      /* ------------------------------------------------------------ upload */
+
+      function openUpload() {
+        const pairs = meta.assignments || [];
+        if (!pairs.length) {
+          SH.toast('You have no assigned classes to upload material for.', 'error');
+          return;
+        }
+        const modal = SH.buildModal({
+          title: 'Upload study material',
+          wide: true,
+          body: `
+            <form id="material-form" class="flex flex-col gap-3">
+              <label><span class="sh-label">Material title</span><input class="sh-input" name="title" maxlength="160" required placeholder="e.g. Chemical bonding — chapter notes"></label>
+              <label><span class="sh-label">Class & subject</span>
+                <select class="sh-select" name="pair" required>
+                  ${pairs.map((p, i) => `<option value="${i}">${SH.esc(p.class)} ${SH.esc(p.section)} · ${SH.esc(p.subject)}</option>`).join('')}
+                </select>
+              </label>
+              <div class="grid grid-cols-2 gap-3">
+                <label><span class="sh-label">Unit number</span><input type="number" min="1" class="sh-input" name="unit_no" placeholder="2"></label>
+                <label><span class="sh-label">Chapter number</span><input type="number" min="1" class="sh-input" name="chapter_no" placeholder="4"></label>
+              </div>
+              <label><span class="sh-label">Chapter name</span><input class="sh-input" name="chapter_name" maxlength="160" placeholder="Chemical bonding"></label>
+              <label><span class="sh-label">Description</span><textarea class="sh-textarea" name="description" placeholder="What this material covers"></textarea></label>
+              <label><span class="sh-label">Chapter PDF</span><input type="file" class="sh-input" name="file" accept=".pdf,application/pdf" required></label>
+              <label class="flex items-center gap-2 font-body text-body-md text-on-surface"><input type="checkbox" class="w-4 h-4" name="publish" checked> Publish immediately so students can read it</label>
+              <div class="flex flex-wrap justify-end gap-2 mt-2">
+                <button type="button" class="sh-btn sh-btn--ghost" data-close>Cancel</button>
+                <button type="submit" class="sh-btn sh-btn--primary" data-upload>Upload material</button>
+              </div>
+            </form>`,
+        });
+        SH.modal(modal, true);
+        const form = modal.querySelector('#material-form');
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          if (!form.reportValidity()) return;
+          const pair = pairs[Number(form.pair.value)];
+          const data = new FormData();
+          data.append('title', form.title.value);
+          data.append('subject', pair.subject);
+          data.append('class', pair.class);
+          data.append('section', pair.section);
+          data.append('unit_no', form.unit_no.value);
+          data.append('chapter_no', form.chapter_no.value);
+          data.append('chapter_name', form.chapter_name.value);
+          data.append('description', form.description.value);
+          data.append('status', form.publish.checked ? 'published' : 'draft');
+          data.append('file', form.file.files[0]);
+          const button = modal.querySelector('[data-upload]');
+          button.disabled = true;
+          button.innerHTML = '<span class="sh-typing"><span></span><span></span><span></span></span> Uploading & reading PDF…';
+          try {
+            await SH.upload('/api/materials', data);
+            SH.modal(modal, false);
+            setTimeout(() => modal.remove(), 260);
+            SH.toast('Material uploaded and ready to read.', 'success');
+            await load();
+          } catch (error) {
+            SH.toast(error.message, 'error');
+            button.disabled = false;
+            button.innerHTML = 'Upload material';
+          }
+        });
+      }
+
+      document.getElementById('new-material').addEventListener('click', openUpload);
+
+      /* ------------------------------------------------------------- quizzes */
+
+      async function reviewQuiz(id) {
+        let payload;
+        try {
+          payload = await SH.get(`/api/quizzes/${id}`);
+        } catch (error) {
+          SH.toast(error.message, 'error');
+          return;
+        }
+        const { quiz, questions } = payload;
+        const modal = SH.buildModal({
+          title: quiz.title,
+          wide: true,
+          body: `<p class="font-label text-label-sm text-outline mb-3">${questions.length} questions · answer key · ${SH.esc(quiz.subject)}</p>
+            <div class="flex flex-col gap-3">
+              ${questions.map((q) => `<div class="sh-card sh-card--soft p-3 flex flex-col gap-1">
+                <p class="font-body text-body-md text-on-surface">${q.position}. ${SH.esc(q.question)}</p>
+                <p class="font-label text-label-md text-on-surface-variant">${q.options.map((o, i) => `${'ABCD'[i]}. ${SH.esc(o)}`).join(' · ')}</p>
+                <p class="font-label text-label-sm text-success">Correct: ${q.correct}${q.explanation ? ` — ${SH.esc(q.explanation)}` : ''}</p>
+              </div>`).join('')}
+            </div>`,
+        });
+        SH.modal(modal, true);
+      }
+
+      async function showResults(id) {
+        let result;
+        try {
+          result = await SH.get(`/api/quizzes/${id}/results`);
+        } catch (error) {
+          SH.toast(error.message, 'error');
+          return;
+        }
+        const modal = SH.buildModal({
+          title: `Results · ${result.quiz.title}`,
+          wide: true,
+          body: result.attempts.length
+            ? `<p class="font-label text-label-md text-on-surface-variant mb-2">${result.attempts.length} attempts · class average ${result.average}%</p>
+               <div class="flex flex-col gap-2">
+                 ${result.attempts.map((a) => `<div class="flex items-center justify-between gap-2 py-1 border-b border-glass-white/10">
+                   <div class="min-w-0"><p class="font-body text-body-md text-on-surface truncate">${SH.esc(a.student_name)}</p>
+                   <p class="font-label text-label-sm text-outline">${SH.esc(a.registration_no)} · ${SH.fmtDateTime(a.submitted_at)}</p></div>
+                   <span class="sh-chip ${a.percentage >= 50 ? 'sh-chip--success' : 'sh-chip--urgent'}">${a.score}/${result.quiz.total_questions} · ${a.percentage}%</span>
+                 </div>`).join('')}
+               </div>`
+            : SH.empty('leaderboard', 'No student has attempted this quiz yet.'),
+        });
+        SH.modal(modal, true);
+      }
+
+      await load();
+    })();
+  </script>
+</body>
+
+</html>

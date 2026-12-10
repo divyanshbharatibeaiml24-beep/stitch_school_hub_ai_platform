@@ -1,0 +1,30 @@
+# Secrets — never commit real credentials or keys
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Database + WAL/SHM sidecar files
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Local secrets / dev logs generated at runtime
+.session-secret
+data/.session-secret
+data/dev-otp.log
+data/dev-mail.log
+data/*.log
+*.log
+
+# Dependencies & build output
+node_modules/
+
+# OS / editor noise
+.DS_Store
+.idea/
+.vscode/
+tmp_*.py
+tmp_*.js
+tmp_*.txt

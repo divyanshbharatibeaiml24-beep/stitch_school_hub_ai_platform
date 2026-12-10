@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>html{background:#ECEFF5}</style>
+  <link rel="stylesheet" href="../../assets/loader.css">
+  <script src="../../assets/loader.js"></script>
+  <title>Shree Sharada – Maya</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/theme.js"></script>
+  <script>tailwind.config = window.SH_TAILWIND_CONFIG;</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Ubuntu:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/portal.css">
+  <style>
+    .material-symbols-outlined { display:inline-block;width:1em;height:1em;line-height:1!important;box-sizing:content-box;overflow:hidden;white-space:nowrap;direction:ltr;vertical-align:middle; }
+    #chat { scroll-behavior: smooth; }
+  </style>
+</head>
+
+<body class="sh-body text-on-surface font-body antialiased">
+  <div id="sh-splash" class="min-h-screen flex items-center justify-center px-6">
+    <div class="w-full max-w-sm flex flex-col gap-3">
+      <div class="sh-skeleton" style="height:56px"></div>
+      <div class="sh-skeleton" style="height:96px"></div>
+      <div class="sh-skeleton" style="height:140px"></div>
+      <div class="sh-skeleton" style="height:220px"></div>
+    </div>
+  </div>
+  <div id="app"></div>
+
+  <script src="../assets/api.js"></script>
+  <script src="../assets/shell.js"></script>
+  <script>
+    (async function () {
+      const splash = document.getElementById('sh-splash');
+      const session = await SH.requireRole('student');
+      if (!session) return;
+      splash.remove();
+
+      const NAV = [
+        { key: 'home', label: 'Home', icon: 'home', href: './dashboard.html' },
+        { key: 'work', label: 'Work', icon: 'assignment', href: './assignments.html' },
+        { key: 'study', label: 'Study', icon: 'menu_book', href: './materials.html' },
+        { key: 'ai', label: 'Maya', icon: 'auto_awesome', href: './ai.html' },
+        { key: 'profile', label: 'Profile', icon: 'person', href: '/portal/profile.html' },
+      ];
+
+      const main = SH.mountShell({
+        container: document.getElementById('app'),
+        session,
+        nav: NAV,
+        active: 'ai',
+        greet: 'Maya',
+        sub: `${session.profile.class} ${session.profile.section} · ${session.profile.department}`,
+        quickAction: `<button type="button" id="new-chat" aria-label="New conversation" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-secondary-container/80 text-on-secondary-container border border-secondary/30 hover:bg-secondary-container-[#D3D8E1]">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">add_comment</span>
+        </button>`,
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      const materialId = params.get('material_id') || null;
+      let conversationId = null;
+      let busy = false;
+
+      main.innerHTML = `
+        <section class="sh-card sh-card--tight p-gutter-lg flex items-start gap-gutter-md sh-enter">
+          <div class="w-11 h-11 rounded-xl bg-secondary-container/60 border border-secondary/30 flex items-center justify-center text-secondary shrink-0">
+            <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-title text-title-md text-on-surface">Maya</span>
+              <span id="ai-status" class="sh-chip sh-chip--muted">checking…</span>
+            </div>
+            <p class="font-label text-label-md text-on-surface-variant mt-1">Answers use your class, subjects, assignments and study materials. No other student's data is ever shared.</p>
+            ${materialId ? `<p class="font-label text-label-sm text-tertiary mt-2 flex items-center gap-1"><span class="material-symbols-outlined text-sm" aria-hidden="true">attach_file</span> Reading material attached as context</p>` : ''}
+          </div>
+        </section>
+
+        <div class="sh-scroll-x -mt-2" id="starters">
+          ${[
+            'Explain today\'s topic in simple steps',
+            'Summarise my latest chapter',
+            'Give me 5 practice questions',
+            'Help me prepare for my next assignment',
+          ].map((text) => `<button type="button" class="sh-chip sh-chip--info shrink-0" data-starter="${SH.esc(text)}">${SH.esc(text)}</button>`).join('')}
+        </div>
+
+        <section class="sh-card p-gutter-lg flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between">
+            <h2 class="font-title text-title-md text-on-surface">Conversation</h2>
+            <button type="button" id="history" class="font-label text-label-md text-primary hover:underline inline-flex items-center gap-1">
+              <span class="material-symbols-outlined text-base" aria-hidden="true">history</span> History
+            </button>
+          </div>
+          <div id="chat" class="sh-chat"></div>
+        </section>
+
+        <div class="sh-composer">
+          <textarea id="message" rows="1" placeholder="Ask about a subject, chapter or assignment…" maxlength="4000"></textarea>
+          <button type="button" id="send" class="sh-btn sh-btn--primary sh-btn--icon" aria-label="Send message">
+            <span class="material-symbols-outlined" aria-hidden="true">send</span>
+          </button>
+        </div>
+      `;
+
+      const chat = document.getElementById('chat');
+      const input = document.getElementById('message');
+      const sendButton = document.getElementById('send');
+
+      function bubble(content, kind) {
+        const el = document.createElement('div');
+        el.className = `sh-bubble sh-bubble--${kind}`;
+        el.innerHTML = format(content);
+        chat.appendChild(el);
+        el.scrollIntoView({ block: 'end', behavior: 'smooth' });
+        return el;
+      }
+
+      function format(text) {
+        let safe = SH.esc(text);
+        safe = safe.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+        safe = safe.replace(/`([^`]+)`/g, '<code style="font-family:\'Fira Code\',monospace;font-size:12px;background:rgba(9,14,28,.6);padding:1px 4px;border-radius:4px">$1</code>');
+        return safe;
+      }
+
+      function typing() {
+        const el = document.createElement('div');
+        el.className = 'sh-bubble sh-bubble--bot';
+        el.dataset.typing = 'true';
+        el.innerHTML = '<span class="sh-typing"><span></span><span></span><span></span></span>';
+        chat.appendChild(el);
+        el.scrollIntoView({ block: 'end', behavior: 'smooth' });
+        return el;
+      }
+
+      function welcome() {
+        chat.innerHTML = '';
+        bubble(`Hi ${String(session.profile.name).split(' ')[0]}! I'm Maya, your academic assistant. Ask me to explain a concept, summarise a chapter, quiz you, or help with an assignment.`, 'bot');
+      }
+
+      async function send(text) {
+        const question = String(text || '').trim();
+        if (!question || busy) return;
+        busy = true;
+        sendButton.disabled = true;
+        input.value = '';
+        input.style.height = 'auto';
+        bubble(question, 'user');
+        const holder = typing();
+        try {
+          const result = await SH.post('/api/ai/chat', {
+            message: question,
+            conversation_id: conversationId,
+            material_id: materialId,
+          });
+          conversationId = result.conversation_id;
+          holder.remove();
+          bubble(result.reply, 'bot');
+        } catch (error) {
+          holder.remove();
+          bubble(error.message, 'error');
+          if (error.payload && error.payload.code === 'AI_NOT_CONFIGURED') {
+            bubble('Maya is not available right now. Please ask the administration to check the server configuration.', 'bot');
+          }
+        } finally {
+          busy = false;
+          sendButton.disabled = false;
+          input.focus();
+        }
+      }
+
+      sendButton.addEventListener('click', () => send(input.value));
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault();
+          send(input.value);
+        }
+      });
+      input.addEventListener('input', () => {
+        input.style.height = 'auto';
+        input.style.height = `${Math.min(120, input.scrollHeight)}px`;
+      });
+
+      main.querySelectorAll('[data-starter]').forEach((button) => {
+        button.addEventListener('click', () => send(button.dataset.starter));
+      });
+
+      document.getElementById('new-chat').addEventListener('click', () => {
+        conversationId = null;
+        welcome();
+        input.focus();
+      });
+
+      document.getElementById('history').addEventListener('click', async () => {
+        let items = [];
+        try {
+          const result = await SH.get('/api/ai/conversations');
+          items = result.conversations || [];
+        } catch (error) {
+          SH.toast(error.message, 'error');
+          return;
+        }
+        const modal = SH.buildModal({
+          title: 'Conversation history',
+          body: items.length
+            ? `<div class="flex flex-col gap-2">${items.map((c) => `
+              <button type="button" class="sh-card sh-card--tight sh-card--interactive p-3 text-left flex items-center justify-between gap-2" data-open-conversation="${c.id}">
+                <span class="min-w-0">
+                  <span class="font-body text-body-md text-on-surface block truncate">${SH.esc(c.title)}</span>
+                  <span class="font-label text-label-sm text-outline">${SH.fmtDateTime(c.updated_at)} · ${c.message_count} messages</span>
+                </span>
+                <span class="material-symbols-outlined text-outline text-title-md" aria-hidden="true">chevron_right</span>
+              </button>`).join('')}</div>`
+            : SH.empty('forum', 'No saved conversations yet.'),
+          wide: true,
+        });
+        SH.modal(modal, true);
+        modal.querySelectorAll('[data-open-conversation]').forEach((button) => {
+          button.addEventListener('click', async () => {
+            try {
+              const result = await SH.get(`/api/ai/conversations/${button.dataset.openConversation}`);
+              conversationId = result.conversation.id;
+              chat.innerHTML = '';
+              result.messages.forEach((m) => {
+                if (m.role === 'user' || m.role === 'assistant') bubble(m.content, m.role === 'user' ? 'user' : 'bot');
+              });
+              SH.modal(modal, false);
+              setTimeout(() => modal.remove(), 260);
+            } catch (error) {
+              SH.toast(error.message, 'error');
+            }
+          });
+        });
+      });
+
+      welcome();
+      try {
+        const status = await SH.get('/api/ai/status');
+        const chip = document.getElementById('ai-status');
+        chip.textContent = status.configured ? 'ready' : 'not configured';
+        chip.className = `sh-chip ${status.configured ? 'sh-chip--success' : 'sh-chip--urgent'}`;
+      } catch (_) {
+        document.getElementById('ai-status').textContent = 'unavailable';
+      }
+    })();
+  </script>
+</body>
+
+</html>
